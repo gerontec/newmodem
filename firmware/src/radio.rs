@@ -232,7 +232,11 @@ pub fn turn_to_receive() {
 
 /// Reads a register, or 0 outside of where those are.
 pub fn look(at: usize) -> u32 {
-    if (0x6000_0000..0x600d_0000).contains(&at) && at % 4 == 0 { peek(at) } else { 0 }
+    if (0x6000_0000..0x600d_0000).contains(&at) && at % 4 == 0 {
+        peek(at)
+    } else {
+        0
+    }
 }
 
 /// The receiver.
