@@ -67,6 +67,21 @@ mod rom {
         // SAFETY: the address of `rom_pbus_xpd_tx_off`.
         unsafe { core::mem::transmute::<usize, Plain>(0x4000_5e50)() }
     }
+    /// Sets the low 6 bits of a register of the analogue part.
+    #[allow(dead_code)] // For `cells` only.
+    pub fn analogue(register: u32, low: u8) {
+        type Read = unsafe extern "C" fn(u32, u32, u32) -> u8;
+        type Write = unsafe extern "C" fn(u32, u32, u32, u32);
+        /// The part with the filters of the base band.
+        const BLOCK: u32 = 0x67;
+        // SAFETY: the addresses of `rom_chip_i2c_readReg` and
+        // `rom_chip_i2c_writeReg`.
+        unsafe {
+            let old = core::mem::transmute::<usize, Read>(0x4000_5cd0)(BLOCK, 0, register);
+            let new = old as u32 & !0x3f | low as u32 & 0x3f;
+            core::mem::transmute::<usize, Write>(0x4000_5cdc)(BLOCK, 0, register, new);
+        }
+    }
     pub fn receive_clock(on: bool) {
         // SAFETY: the address of `rom_set_rxclk_en`.
         unsafe { core::mem::transmute::<usize, Switch>(0x4000_5f10)(on as u32) }
@@ -217,11 +232,7 @@ pub fn turn_to_receive() {
 
 /// Reads a register, or 0 outside of where those are.
 pub fn look(at: usize) -> u32 {
-    if (0x6000_0000..0x600d_0000).contains(&at) && at % 4 == 0 {
-        peek(at)
-    } else {
-        0
-    }
+    if (0x6000_0000..0x600d_0000).contains(&at) && at % 4 == 0 { peek(at) } else { 0 }
 }
 
 /// The receiver.
@@ -284,6 +295,15 @@ impl Receiver {
     pub fn gain(&mut self, step: Option<u8>) {
         HELD.store(step.map_or(0, |s| (s as u32) << 24 | 0b11 << 22), Ordering::Relaxed);
         hold_gain();
+    }
+
+    /// Narrows the receiver's filter until the next tuning: 0 is about 69 MHz
+    /// wide, 32 about 21 and 48 about 16 (measured by the esp-sdr project).
+    /// What is wider than the sample rate folds onto the recording.
+    #[allow(dead_code)] // For `cells` only.
+    pub fn filter(&mut self, code: u8) {
+        rom::analogue(4, code);
+        rom::analogue(5, code);
     }
 
     /// The gain control: the highest step is in bits 8 to 14.

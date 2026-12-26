@@ -39,6 +39,7 @@ for the ESP32-S3.
 |---|---|
 | `src/` | The library, `nrwave`, and the PC program `newmodem` (`src/bin`) |
 | `firmware/` | newmodem for the ESP32-S3; a crate of its own, as it builds with Espressif's toolchain |
+| `firmware/src/bin/cells.rs` | A receive-only program that lists the LTE and 5G cells around, much as `iwlist scan` does for Wi-Fi |
 | `xtask/` | `cargo xtask`: builds, flashes and watches the firmware |
 | `bench/` | Times the library on the ESP32-S3 |
 | `tests/` | Tests against recordings of a live cell |
