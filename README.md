@@ -41,6 +41,7 @@ for the ESP32-S3.
 | `firmware/` | newmodem for the ESP32-S3; a crate of its own, as it builds with Espressif's toolchain |
 | `firmware/src/bin/cells.rs` | A receive-only program that lists the LTE and 5G cells around and the operators of the LTE ones, much as `iwlist scan` does for Wi-Fi |
 | `firmware-c6/` | The same program for the ESP32-C6, which has no floating point; `cargo build --release` in there |
+| `firmware-s31/` | The same for the ESP32-S31, band 7 only; it builds, but has not been tried on a board |
 | `xtask/` | `cargo xtask`: builds, flashes and watches the firmware |
 | `bench/` | Times the library on the ESP32-S3 |
 | `tests/` | Tests against recordings of a live cell |

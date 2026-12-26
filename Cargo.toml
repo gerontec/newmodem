@@ -13,7 +13,7 @@ keywords = ["5g", "nr", "modem", "radio", "dsp"]
 
 [workspace]
 members = [".", "lab", "xtask"]
-exclude = ["bench", "firmware", "firmware-c6"]
+exclude = ["bench", "firmware", "firmware-c6", "firmware-s31"]
 
 [lib]
 name = "nrwave"

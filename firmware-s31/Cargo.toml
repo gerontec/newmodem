@@ -1,0 +1,22 @@
+[package]
+name = "cells"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+resolver = "3"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[workspace]
+
+[dependencies]
+nrwave = { path = "..", features = ["small-blocks"] }
+esp-hal = { version = "1", features = ["esp32s31", "unstable"] }
+# Brings the radio up, with Espressif's own library.
+esp-phy = { version = ">=0.3, <1", features = ["esp32s31"] }
+esp-bootloader-esp-idf = { version = ">=0.6, <1", features = ["esp32s31"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

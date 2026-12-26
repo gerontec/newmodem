@@ -7,8 +7,15 @@ use nrwave::remote::Line;
 
 use crate::radio::{clock, peek, poke};
 
-/// Where the port's registers are: on the ESP32-C6, and on the ESP32-S3.
-const BASE: usize = if cfg!(target_arch = "riscv32") { 0x6000_f000 } else { 0x6003_8000 };
+/// Where the port's registers are: on the ESP32-S31, which alone has `f`
+/// (floating point), on the ESP32-C6, and on the ESP32-S3.
+const BASE: usize = if cfg!(target_feature = "f") {
+    0x2039_1000
+} else if cfg!(target_arch = "riscv32") {
+    0x6000_f000
+} else {
+    0x6003_8000
+};
 const FIFO: usize = BASE;
 const STATE: usize = BASE + 4;
 const ROOM: u32 = 1 << 1;
@@ -42,8 +49,8 @@ const PATIENCE_TEXT: u64 = 1_600_000;
 /// ROM leaves it at: many boards of the ESP32-C6 have their USB socket there.
 #[cfg(target_arch = "riscv32")]
 fn to_serial(text: &str) {
-    const FIFO: usize = 0x6000_0000;
-    const STATE: usize = 0x6000_001c;
+    const FIFO: usize = if cfg!(target_feature = "f") { 0x2038_a000 } else { 0x6000_0000 };
+    const STATE: usize = FIFO + 0x1c;
     let start = clock();
     for byte in text.bytes() {
         while peek(STATE) >> 16 & 0xff > 120 {
