@@ -8,8 +8,8 @@
 //! its secondary signal. An LTE cell that sends its broadcast block in that
 //! recording also has it decoded.
 //!
-//! Unlike the rest of the library this uses `f32`, which the ESP32-S3 has in
-//! hardware. LTE: frequency duplex (FDD) and normal cyclic prefix only.
+//! What takes time is done in whole numbers, as the ESP32-C6 has no others;
+//! the rest, unlike the rest of the library, in `f32`. LTE: frequency duplex (FDD) and normal cyclic prefix only.
 
 use super::Pci;
 use super::gold::Gold;
@@ -118,6 +118,49 @@ impl core::ops::Mul for C {
     }
 }
 
+/// A complex number of whole parts.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Whole(pub(super) i32, pub(super) i32);
+
+impl Whole {
+    pub(super) const ZERO: Self = Self(0, 0);
+    /// Rounded, `scale` being 1.
+    fn from(x: C, scale: f32) -> Self {
+        Self((x.0 * scale) as i32, (x.1 * scale) as i32)
+    }
+    #[inline(always)]
+    fn plus(self, o: Self) -> Self {
+        Self(self.0 + o.0, self.1 + o.1)
+    }
+    #[inline(always)]
+    fn minus(self, o: Self) -> Self {
+        Self(self.0 - o.0, self.1 - o.1)
+    }
+    /// The product by 2^-32.
+    #[inline(always)]
+    fn by(self, o: Self) -> Self {
+        let high = |a: i32, b: i32| ((a as i64 * b as i64) >> 32) as i32;
+        Self(high(self.0, o.0) - high(self.1, o.1), high(self.0, o.1) + high(self.1, o.0))
+    }
+    #[inline(always)]
+    fn doubled(self, times: u32) -> Self {
+        Self(self.0 << times, self.1 << times)
+    }
+    /// Keeps an exact number in this kind of memory.
+    pub(super) fn keep(x: C) -> Self {
+        Self(x.0.to_bits() as i32, x.1.to_bits() as i32)
+    }
+    /// The number that was kept.
+    pub(super) fn kept(self) -> C {
+        C(f32::from_bits(self.0 as u32), f32::from_bits(self.1 as u32))
+    }
+}
+
+/// 1 in the turns of the transforms, nearly.
+const ONE: f32 = 2_147_483_520.0;
+/// 1 in the replicas.
+const REPLICA_ONE: f32 = 536_870_912.0;
+
 /// Sine and cosine of an angle in cycles.
 fn sin_cos(cycles: f32) -> (f32, f32) {
     // To the nearest quarter, and series for what is left.
@@ -161,8 +204,8 @@ pub fn decibels(ratio: f32) -> f32 {
 
 /// The converter's output: the imaginary part lowest, the real one above.
 #[inline(always)]
-fn sample(word: u32) -> C {
-    C(((word << 12) as i32 >> 22) as f32, ((word << 22) as i32 >> 22) as f32)
+fn sample(word: u32) -> Whole {
+    Whole((word << 12) as i32 >> 22, (word << 22) as i32 >> 22)
 }
 
 /// Something like a primary signal.
@@ -210,15 +253,15 @@ pub struct Found {
     pub mib: Option<Mib>,
 }
 
-/// Tables and working memory, 130 KB. For a `static`.
+/// Tables and working memory, 134 KB. For a `static`.
 pub struct Finder {
     ready: bool,
     turns: Turns,
-    spectrum: [C; LOOK],
-    lte: [[C; 512]; 3],
-    nr: [[C; 1_024]; 3],
-    work: [C; 1_024],
-    energy: [f32; 1_025],
+    spectrum: [Whole; LOOK],
+    lte: [[Whole; 512]; 3],
+    nr: [[Whole; 1_024]; 3],
+    work: [Whole; 1_024],
+    energy: [u64; 1_025],
 }
 
 impl Finder {
@@ -227,11 +270,11 @@ impl Finder {
         Self {
             ready: false,
             turns: Turns::EMPTY,
-            spectrum: [C::ZERO; LOOK],
-            lte: [[C::ZERO; 512]; 3],
-            nr: [[C::ZERO; 1_024]; 3],
-            work: [C::ZERO; 1_024],
-            energy: [0.0; 1_025],
+            spectrum: [Whole::ZERO; LOOK],
+            lte: [[Whole::ZERO; 512]; 3],
+            nr: [[Whole::ZERO; 1_024]; 3],
+            work: [Whole::ZERO; 1_024],
+            energy: [0; 1_025],
         }
     }
 
@@ -256,15 +299,15 @@ impl Finder {
     pub fn load(&mut self, words: &[u32]) {
         self.prepare();
         let words = &words[..LOOK];
-        let mean = mean(words);
+        let mean = Whole::from(mean(words), 64.0);
         for (s, &w) in self.spectrum.iter_mut().zip(words) {
-            *s = sample(w) - mean;
+            *s = sample(w).doubled(6).minus(mean);
         }
         transform(&mut self.spectrum, &self.turns);
     }
 
     /// Memory for others between two recordings.
-    pub(super) fn scratch(&mut self) -> &mut [C; LOOK] {
+    pub(super) fn scratch(&mut self) -> &mut [Whole; LOOK] {
         &mut self.spectrum
     }
 
@@ -283,36 +326,48 @@ impl Finder {
         let Self { turns, spectrum, lte, nr, work, energy, .. } = self;
         let work = &mut work[..points];
         let slice = |i: i32| spectrum[(middle + i) as usize & (LOOK - 1)];
-        work.fill(C::ZERO);
+        // As large as leaves room for the sums of the transform.
+        let top = (-side..=side).map(slice).fold(0, |a, x| a | x.0.unsigned_abs() | x.1.unsigned_abs());
+        let up = top.leading_zeros() as i32 - 12;
+        let slice = |i: i32| {
+            let x = slice(i);
+            if up >= 0 { Whole(x.0 << up, -(x.1 << up)) } else { Whole(x.0 >> -up, -(x.1 >> -up)) }
+        };
+        let power = |x: &Whole| {
+            let (a, b) = (x.0 >> 12, x.1 >> 12);
+            a as i64 as u64 * a as i64 as u64 + b as i64 as u64 * b as i64 as u64
+        };
+        work.fill(Whole::ZERO);
         for i in -side..=side {
-            work[i as usize & (points - 1)] = slice(i).conj();
+            work[i as usize & (points - 1)] = slice(i);
         }
         transform(work, turns);
-        let mut sum = 0.0;
-        energy[0] = 0.0;
+        let mut sum = 0;
         for (e, w) in energy[1..].iter_mut().zip(work.iter()) {
-            sum += w.power();
+            sum += power(w);
             *e = sum;
         }
         // Silence is no signal.
-        let floor = sum * whole as f32 / points as f32 * 0.05;
-        let mut best = Hit { quality: 0.0, nid2: 0, at: 0 };
+        let floor = sum * whole as u64 / (20 * points as u64);
+        // Quality in parts of 2^15.
+        let (mut top, mut best) = (0, Hit { quality: 0.0, nid2: 0, at: 0 });
         for nid2 in 0..3 {
-            let replica: &[C] = match kind {
+            let replica: &[Whole] = match kind {
                 Kind::Lte => &lte[nid2],
                 Kind::Nr => &nr[nid2],
             };
-            work.fill(C::ZERO);
+            work.fill(Whole::ZERO);
             for i in -side..=side {
                 let k = i as usize & (points - 1);
-                work[k] = slice(i).conj() * replica[k];
+                work[k] = slice(i).by(replica[k]).doubled(3);
             }
             transform(work, turns);
             for (at, w) in work[..lags].iter().enumerate() {
                 let there = energy[at + whole] - energy[at];
-                let p = w.power();
-                if there > floor && p > best.quality * there {
-                    best = Hit { quality: p / there, nid2: nid2 as u8, at };
+                let p = power(w) << 15;
+                if there > floor && p > top * there {
+                    top = p / there;
+                    best = Hit { quality: top as f32 / 32_768.0, nid2: nid2 as u8, at };
                 }
             }
         }
@@ -504,7 +559,8 @@ pub(super) fn round(x: f32) -> i32 {
 }
 
 pub(super) fn mean(words: &[u32]) -> C {
-    words.iter().fold(C::ZERO, |a, &w| a + sample(w)).scale(1.0 / words.len() as f32)
+    let sum = words.iter().fold(Whole::ZERO, |a, &w| a.plus(sample(w)));
+    C(sum.0 as f32, sum.1 as f32).scale(1.0 / words.len() as f32)
 }
 
 /// Power of a tone, from the sum over a symbol, relative to full scale.
@@ -554,22 +610,41 @@ fn spectrum_at(words: &[u32], mean: C, start: f32, hz: f32, out: &mut [C]) {
     }
 }
 
+/// A sine in 1024 steps, and a quarter more for the cosine; 4096 is 1.
+static WAVE: [i16; 1_280] = {
+    let mut t = [0; 1_280];
+    let mut i = 0;
+    while i < 1_280 {
+        let x = super::math::const_sin(i as f64 / 1_024.0) * 4_096.0;
+        t[i] = (x + if x < 0.0 { -0.5 } else { 0.5 }) as i16;
+        i += 1;
+    }
+    t
+};
+
 /// The subcarrier `from_middle` hertz from the middle of the cell, which is at
 /// `hz`, of the symbol that starts at `start`.
 pub(super) fn tone(words: &[u32], mean: C, start: f32, hz: f32, from_middle: f32) -> C {
     let first = round(start) as usize;
-    let c = (hz + from_middle) / RATE_HZ;
-    let step = C::turn(-c);
-    let mut sum = C::ZERO;
-    // Blocks of samples share the slow part of the turning.
-    for (b, block) in words[first..first + 1_067].chunks(128).enumerate() {
-        let at = c * (128 * b) as f32;
-        let mut w = C::turn(-(at - at as i32 as f32));
+    let mean = Whole(round(mean.0), round(mean.1));
+    // A cycle is 2^32 here.
+    let step = (-(hz + from_middle) / RATE_HZ * 4_294_967_296.0) as i64 as u32;
+    let mut angle = 1u32 << 21;
+    let (mut re, mut im) = (0i64, 0i64);
+    // Blocks as long as fit into 32 bits.
+    for block in words[first..first + 1_067].chunks(128) {
+        let mut sum = Whole::ZERO;
         for &word in block {
-            sum = sum + (sample(word) - mean) * w;
-            w = w * step;
+            let x = sample(word).minus(mean);
+            let at = (angle >> 22) as usize;
+            let (s, c) = (WAVE[at] as i32, WAVE[at + 256] as i32);
+            sum = sum.plus(Whole(x.0 * c - x.1 * s, x.0 * s + x.1 * c));
+            angle = angle.wrapping_add(step);
         }
+        re += sum.0 as i64;
+        im += sum.1 as i64;
     }
+    let sum = C(re as f32, im as f32).scale(1.0 / 4_096.0);
     // The middle turns on between symbols, the subcarriers start anew: at
     // `start`, which is between two samples.
     let at = first as f32 * (hz / RATE_HZ) + (first as f32 - start) * (from_middle / RATE_HZ);
@@ -583,14 +658,16 @@ fn zadoff_chu(nid2: usize, n: usize) -> C {
 }
 
 /// A primary signal in time, with a power of 1 in all.
-fn replica(kind: Kind, nid2: usize, out: &mut [C]) {
+fn replica(kind: Kind, nid2: usize, out: &mut [Whole]) {
     let rate = RATE_HZ * out.len() as f32 / LOOK as f32;
     let side = kind.side();
     let long = USEFUL * out.len() as f32 / LOOK as f32;
     let nr = ssb::pss(nid2 as u16);
     let mut power = 0.0;
-    out.fill(C::ZERO);
-    for (t, x) in out.iter_mut().enumerate().take(long as usize + 1) {
+    out.fill(Whole::ZERO);
+    let mut time = [C::ZERO; 134];
+    let time = &mut time[..long as usize + 1];
+    for (t, x) in time.iter_mut().enumerate() {
         for k in -side..=side {
             let n = (k + side) as usize;
             let d = match kind {
@@ -604,30 +681,30 @@ fn replica(kind: Kind, nid2: usize, out: &mut [C]) {
         power += x.power();
     }
     // The transforms add up over all points.
-    let scale = 1.0 / sqrt(power);
-    out.iter_mut().for_each(|x| *x = x.scale(scale));
+    let scale = REPLICA_ONE / sqrt(power);
+    out.iter_mut().zip(time).for_each(|(o, x)| *o = Whole::from(*x, scale));
 }
 
 /// Turns for the transforms, in the order in which they are needed.
 struct Turns {
     /// Quarter of a cosine for the largest transform.
-    quarter: [f32; LOOK / 4 + 1],
+    quarter: [i32; LOOK / 4 + 1],
     /// Those of all transforms up to 1024 points: for blocks of 4 `half`
     /// points, 3 for each of `half` places.
-    small: [[C; 3]; 341],
+    small: [[Whole; 3]; 341],
 }
 
 impl Turns {
-    const EMPTY: Self = Self { quarter: [0.0; LOOK / 4 + 1], small: [[C::ZERO; 3]; 341] };
+    const EMPTY: Self = Self { quarter: [0; LOOK / 4 + 1], small: [[Whole::ZERO; 3]; 341] };
 
     fn prepare(&mut self) {
         for (i, q) in self.quarter.iter_mut().enumerate() {
-            *q = sin_cos(i as f32 / LOOK as f32).1;
+            *q = (sin_cos(i as f32 / LOOK as f32).1 * ONE) as i32;
         }
         let (mut half, mut n) = (1, 0);
         while half <= 256 {
             for i in 0..half {
-                self.small[n] = [1, 2, 3].map(|k| C::turn(-((k * i) as f32) / (4 * half) as f32));
+                self.small[n] = [1, 2, 3].map(|k| Whole::from(C::turn(-((k * i) as f32) / (4 * half) as f32), ONE));
                 n += 1;
             }
             half *= 4;
@@ -636,22 +713,28 @@ impl Turns {
 
     /// Turn by `at` of [`LOOK`] parts, up to half of them.
     #[inline(always)]
-    fn at(&self, at: usize) -> C {
+    fn at(&self, at: usize) -> Whole {
         let q = &self.quarter;
-        if at <= LOOK / 4 { C(q[at], -q[LOOK / 4 - at]) } else { C(-q[LOOK / 2 - at], -q[at - LOOK / 4]) }
+        if at <= LOOK / 4 { Whole(q[at], -q[LOOK / 4 - at]) } else { Whole(-q[LOOK / 2 - at], -q[at - LOOK / 4]) }
     }
 }
 
 /// Transform in place of a power of two up to [`LOOK`] points.
-fn transform(x: &mut [C], turns: &Turns) {
+fn transform(x: &mut [Whole], turns: &Turns) {
     let n = x.len();
     debug_assert!(n.is_power_of_two() && n <= LOOK);
-    let shift = usize::BITS - n.trailing_zeros();
-    for i in 0..n {
-        let j = i.reverse_bits() >> shift;
+    let mut j = 0;
+    for i in 0..n - 1 {
         if i < j {
             x.swap(i, j);
         }
+        // Counts up from the highest bit.
+        let mut bit = n / 2;
+        while j & bit != 0 {
+            j ^= bit;
+            bit /= 2;
+        }
+        j |= bit;
     }
     // Two rounds at a time, as long as there are turns for them.
     let (mut half, mut used) = (1, 0);
@@ -662,10 +745,14 @@ fn transform(x: &mut [C], turns: &Turns) {
             let ((a, b), (c, d)) = (ab.split_at_mut(half), cd.split_at_mut(half));
             for ((((a, b), c), d), w) in a.iter_mut().zip(b).zip(c).zip(d).zip(turns) {
                 // The middle two have changed places in the bits' order.
-                let (p, q, r) = (*b * w[1], *c * w[0], *d * w[2]);
-                let (s, t, u, v) = (*a + p, *a - p, q + r, q - r);
-                let v = C(v.1, -v.0);
-                (*a, *b, *c, *d) = (s + u, t + v, s - u, t - v);
+                let (p, q, r) = if half == 1 {
+                    (*b, *c, *d)
+                } else {
+                    (b.by(w[1]).doubled(1), c.by(w[0]).doubled(1), d.by(w[2]).doubled(1))
+                };
+                let (s, t, u, v) = (a.plus(p), a.minus(p), q.plus(r), q.minus(r));
+                let v = Whole(v.1, -v.0);
+                (*a, *b, *c, *d) = (s.plus(u), t.plus(v), s.minus(u), t.minus(v));
             }
         }
         used += half;
@@ -676,9 +763,9 @@ fn transform(x: &mut [C], turns: &Turns) {
         for block in x.chunks_exact_mut(2 * half) {
             let (low, high) = block.split_at_mut(half);
             for (i, (a, b)) in low.iter_mut().zip(high).enumerate() {
-                let t = *b * turns.at(i * stride);
-                *b = *a - t;
-                *a = *a + t;
+                let t = b.by(turns.at(i * stride)).doubled(1);
+                *b = a.minus(t);
+                *a = a.plus(t);
             }
         }
         half *= 2;
@@ -756,16 +843,27 @@ const MESSAGE: usize = 40;
 /// Most bits that [`tail_biting`] takes.
 const MOST: usize = 48;
 
-/// What the code of rate 1/3 sends for a state with the new bit on top.
-fn parity(register: usize) -> [f32; 3] {
-    [0o133usize, 0o171, 0o165].map(|g| if (register & g).count_ones() % 2 == 1 { -1.0 } else { 1.0 })
-}
+/// What the code of rate 1/3 sends, a bit for each stream, for a state with the
+/// new bit on top.
+static PARITY: [u8; 128] = {
+    let mut t = [0; 128];
+    let mut i = 0;
+    while i < 128 {
+        t[i] = ((i as u32 & 0o133).count_ones() & 1
+            | ((i as u32 & 0o171).count_ones() & 1) << 1
+            | ((i as u32 & 0o165).count_ones() & 1) << 2) as u8;
+        i += 1;
+    }
+    t
+};
 
 /// Decodes `n` bits of LTE's code that bites its tail, TS 36.212 sections
 /// 5.1.3.1 and 5.1.4.2, from their `3 n` coded ones in the order in which they
-/// are sent. Positive values are zeros.
+/// are sent. Positive values are zeros; only their ratios count.
 pub(super) fn tail_biting(coded: &[f32], n: usize) -> u64 {
-    let mut soft = [[0.0f32; 3]; MOST];
+    let top = coded.iter().fold(1e-30f32, |a, x| a.max(x.abs()));
+    let scale = 4_096.0 / top;
+    let mut soft = [[0i32; 3]; MOST];
     let rows = n.div_ceil(32);
     let mut values = coded.iter();
     for stream in 0..3 {
@@ -773,7 +871,7 @@ pub(super) fn tail_biting(coded: &[f32], n: usize) -> u64 {
             for row in 0..rows {
                 // The places at the start are empty.
                 if let Some(bit) = (32 * row + column as usize).checked_sub(32 * rows - n) {
-                    soft[bit][stream] = values.next().copied().unwrap_or(0.0);
+                    soft[bit][stream] = (values.next().copied().unwrap_or(0.0) * scale) as i32;
                 }
             }
         }
@@ -782,20 +880,19 @@ pub(super) fn tail_biting(coded: &[f32], n: usize) -> u64 {
     const ROUNDS: usize = 3;
     let mut from = [0u64; ROUNDS * MOST];
     let from = &mut from[..ROUNDS * n];
-    let mut score = [0.0f32; 64];
+    let mut score = [0i32; 64];
     for (t, from) in from.iter_mut().enumerate() {
+        // What each of the 8 combinations of coded bits adds.
         let now = &soft[t % n];
+        let gain: [i32; 8] =
+            core::array::from_fn(|p| (0..3).map(|i| if p >> i & 1 == 1 { -now[i] } else { now[i] }).sum());
         let old = score;
         for (state, score) in score.iter_mut().enumerate() {
             // The newest bit is the highest of a state.
-            let ways = [0, 1].map(|lost| {
-                let before = state << 1 & 63 | lost;
-                let p = parity(state << 1 | lost);
-                old[before] + p[0] * now[0] + p[1] * now[1] + p[2] * now[2]
-            });
-            let second = ways[1] > ways[0];
-            *score = ways[second as usize];
-            *from |= (second as u64) << state;
+            let way = |lost: usize| old[state << 1 & 63 | lost] + gain[PARITY[state << 1 | lost] as usize];
+            let (one, two) = (way(0), way(1));
+            *score = one.max(two);
+            *from |= ((two > one) as u64) << state;
         }
     }
     let mut state = (0..64).fold(0, |best, s| if score[s] > score[best] { s } else { best });
@@ -887,7 +984,7 @@ mod tests {
         let bit = |i: usize| (bits >> (39 - i % 40) & 1) as usize;
         places().map(|(stream, i)| {
             let register = (0..7).fold(0, |a, d| a | bit(i as usize + 40 - d) << (6 - d));
-            (parity(register)[stream as usize] < 0.0) as u8
+            PARITY[register] >> stream & 1
         })
     }
 

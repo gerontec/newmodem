@@ -7,7 +7,7 @@
 //! checksum is right. TS 36.211, 36.212, 36.213 and 36.331; cells with one or
 //! two antenna ports.
 
-use super::cells::{C, COLUMNS, Finder, Mib, RATE_HZ, SPACING, STEP, cycles, mean, tail_biting, tone};
+use super::cells::{C, COLUMNS, Finder, Mib, RATE_HZ, SPACING, STEP, Whole, cycles, mean, tail_biting, tone};
 use super::gold::Gold;
 
 /// Samples from the start of a subframe to its primary signal (useful part).
@@ -110,11 +110,13 @@ pub struct Sib1 {
     /// Channel of both ports at every third subcarrier.
     channel: [[C; WIDEST / 3]; 2],
     /// The coded block, summed up: its bits and both parities.
-    soft: [[f32; LONGEST + 4]; 3],
+    soft: [[i32; LONGEST + 4]; 3],
     size: usize,
+    /// What makes whole numbers of a good size out of them.
+    scale: f32,
     late: f32,
-    prior: [f32; LONGEST],
-    extra: [f32; LONGEST],
+    prior: [i32; LONGEST],
+    extra: [i32; LONGEST],
 }
 
 impl Default for Sib1 {
@@ -128,11 +130,12 @@ impl Sib1 {
     pub const fn new() -> Self {
         Self {
             channel: [[C::ZERO; WIDEST / 3]; 2],
-            soft: [[0.0; LONGEST + 4]; 3],
+            soft: [[0; LONGEST + 4]; 3],
             size: 0,
+            scale: 0.0,
             late: 0.0,
-            prior: [0.0; LONGEST],
-            extra: [0.0; LONGEST],
+            prior: [0; LONGEST],
+            extra: [0; LONGEST],
         }
     }
 
@@ -166,7 +169,7 @@ impl Sib1 {
         let wide = 12 * cell.blocks;
         for l in 0..3 {
             for k in 0..wide {
-                scratch[l * WIDEST + k] = cell.element(start, hz, l, k);
+                scratch[l * WIDEST + k] = Whole::keep(cell.element(start, hz, l, k));
             }
         }
         let Some(found) = cell.control(&self.channel, &scratch[..3 * WIDEST], mib, frame) else {
@@ -175,7 +178,10 @@ impl Sib1 {
         self.late = start + EARLY - BEFORE as f32;
         if self.size != found.size {
             self.size = found.size;
-            self.soft.iter_mut().for_each(|s| s.fill(0.0));
+            self.soft.iter_mut().for_each(|s| s.fill(0));
+            // The first recording sets it for all; the better ones count more.
+            let power = self.channel[0].iter().chain(&self.channel[1]).map(|h| h.power()).sum::<f32>();
+            self.scale = 256.0 * 4.0 * cell.blocks as f32 / power.max(1e-30);
         }
         self.collect(&cell, start, hz, &found);
         match self.decode(scratch) {
@@ -189,11 +195,11 @@ impl Sib1 {
         let mut scrambling = Gold::new(EVERYONE << 14 | 5 << 9 | cell.pci as u32);
         let mut places = Places::new(found.size, found.version);
         let middle = 6 * cell.blocks;
-        let soft = &mut self.soft;
+        let (soft, scale) = (&mut self.soft, self.scale);
         let mut put = |x: f32| {
             let x = if scrambling.next_bit() == 1 { -x } else { x };
             let (stream, bit) = places.next();
-            soft[stream][bit] += x;
+            soft[stream][bit] += (x * scale).clamp(-65_536.0, 65_536.0) as i32;
         };
         for l in found.control..14 {
             let mut first = None;
@@ -214,23 +220,18 @@ impl Sib1 {
     }
 
     /// Decodes the turbo code. `metrics` holds 4 pairs per bit.
-    fn decode(&mut self, metrics: &mut [C]) -> Option<Networks> {
+    fn decode(&mut self, metrics: &mut [Whole]) -> Option<Networks> {
         let n = self.size;
         let (_, f1, f2) = *SIZES.iter().find(|s| s.0 as usize == n)?;
         let turn = |i: usize| (f1 as usize * i + f2 as usize * i % n * i) % n;
         let Self { soft, prior, extra, .. } = self;
-        // The same scale for all blocks; only ratios count.
-        let level = soft.iter().flat_map(|s| &s[..n]).map(|x| x.abs()).sum::<f32>() / (3 * n) as f32;
-        if level <= 0.0 {
-            return None;
-        }
         // The ends of both halves are spread over all three streams.
         let end = |i: usize| soft[i % 3][n + i / 3];
         let ends = [
             [(end(0), end(1)), (end(2), end(3)), (end(4), end(5))],
             [(end(6), end(7)), (end(8), end(9)), (end(10), end(11))],
         ];
-        prior[..n].fill(0.0);
+        prior[..n].fill(0);
         for _ in 0..10 {
             half(
                 n,
@@ -239,7 +240,7 @@ impl Sib1 {
                 &ends[0],
                 metrics,
                 |i, all| {
-                    extra[i] = 0.75 * (all - soft[0][i] - prior[i]);
+                    extra[i] = 3 * (all - soft[0][i] - prior[i]) / 4;
                 },
             );
             half(
@@ -250,10 +251,10 @@ impl Sib1 {
                 metrics,
                 |i, all| {
                     let i = turn(i);
-                    prior[i] = 0.75 * (all - soft[0][i] - extra[i]);
+                    prior[i] = 3 * (all - soft[0][i] - extra[i]) / 4;
                 },
             );
-            let bit = |i: usize| (soft[0][i] + prior[i] + extra[i] < 0.0) as u32;
+            let bit = |i: usize| (soft[0][i] + prior[i] + extra[i] < 0) as u32;
             if (0..n).any(|i| bit(i) == 1) && (0..n).fold(0, |crc, i| crc24a(crc, bit(i))) == 0 {
                 return networks((0..n - 24).map(bit));
             }
@@ -379,7 +380,7 @@ impl Cell<'_> {
 
     /// Looks for the assignment of the system information in the control
     /// channel, of which `grid` has three symbols.
-    fn control(&self, channel: &[[C; WIDEST / 3]; 2], grid: &[C], mib: &Mib, frame: u16) -> Option<Assignment> {
+    fn control(&self, channel: &[[C; WIDEST / 3]; 2], grid: &[Whole], mib: &Mib, frame: u16) -> Option<Assignment> {
         let n = self.blocks;
         let wide = 12 * n;
         // Groups of four elements that others use, by symbol and by the first
@@ -445,7 +446,7 @@ impl Cell<'_> {
                     let mut ks = (from..from + 6).filter(|k| l > 0 || k % 3 != self.pci % 3);
                     for out in out.chunks_exact_mut(4) {
                         let (a, b) = (ks.next()?, ks.next()?);
-                        let of = |k: usize| (grid[l * WIDEST + k], k);
+                        let of = |k: usize| (grid[l * WIDEST + k].kept(), k);
                         out.copy_from_slice(&self.pair(channel, of(a), of(b)));
                     }
                     for x in out {
@@ -658,11 +659,11 @@ impl Places {
 /// sure it is, positive for 0. `ends` are the last three bits and parities.
 fn half(
     n: usize,
-    bit: impl Fn(usize) -> f32,
-    parity: impl Fn(usize) -> f32,
-    ends: &[(f32, f32); 3],
-    metrics: &mut [C],
-    mut out: impl FnMut(usize, f32),
+    bit: impl Fn(usize) -> i32,
+    parity: impl Fn(usize) -> i32,
+    ends: &[(i32, i32); 3],
+    metrics: &mut [Whole],
+    mut out: impl FnMut(usize, i32),
 ) {
     // From state `s` with bit `b`: the next state and the parity bit.
     const NEXT: [[(u8, bool); 2]; 8] = {
@@ -680,12 +681,13 @@ fn half(
         }
         t
     };
-    let gain = |b: usize, p: bool, x: f32, z: f32| 0.5 * (if b == 0 { x } else { -x } + if p { -z } else { z });
-    const NEVER: f32 = -1e30;
+    // Twice what it is, to stay whole.
+    let gain = |b: usize, p: bool, x: i32, z: i32| if b == 0 { x } else { -x } + if p { -z } else { z };
+    const NEVER: i32 = -(1 << 29);
     let mut now = [NEVER; 8];
-    now[0] = 0.0;
+    now[0] = 0;
     for (i, kept) in metrics.chunks_exact_mut(4).enumerate().take(n) {
-        kept.iter_mut().zip(now.chunks_exact(2)).for_each(|(k, m)| *k = C(m[0], m[1]));
+        kept.iter_mut().zip(now.chunks_exact(2)).for_each(|(k, m)| *k = Whole(m[0], m[1]));
         let (x, z) = (bit(i), parity(i));
         let mut next = [NEVER; 8];
         for (s, ways) in NEXT.iter().enumerate() {
@@ -702,7 +704,7 @@ fn half(
     }
     // At the end the state goes to 0, by bits that keep the register empty.
     let mut after = [NEVER; 8];
-    after[0] = 0.0;
+    after[0] = 0;
     for &(x, z) in ends.iter().rev() {
         let mut before = [NEVER; 8];
         for (s, ways) in NEXT.iter().enumerate() {
@@ -725,7 +727,7 @@ fn half(
                 best[b] = best[b].max(kept + m);
             }
         }
-        out(i, best[0] - best[1]);
+        out(i, (best[0] - best[1]) / 2);
         let top = before.iter().fold(NEVER, |a, &m| a.max(m));
         after = before.map(|m| (m - top).max(NEVER));
     }
@@ -895,10 +897,10 @@ mod tests {
             let mut places = Places::new(200, version);
             for _ in 0..400 {
                 let (stream, bit) = places.next();
-                sib.soft[stream][bit] += 1.0 - 2.0 * coded[stream][bit] as f32 + noise();
+                sib.soft[stream][bit] += ((1.0 - 2.0 * coded[stream][bit] as f32 + noise()) * 256.0) as i32;
             }
         }
-        let got = sib.decode(&mut vec![C::ZERO; 4 * LONGEST]).unwrap();
+        let got = sib.decode(&mut vec![Whole::ZERO; 4 * LONGEST]).unwrap();
         let text: Vec<String> = got.iter().map(|n| n.to_string()).collect();
         assert_eq!(text, ["262-01", "262-23"]);
     }

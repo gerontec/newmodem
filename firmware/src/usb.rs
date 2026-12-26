@@ -7,13 +7,15 @@ use nrwave::remote::Line;
 
 use crate::radio::{clock, peek, poke};
 
-const FIFO: usize = 0x6003_8000;
-const STATE: usize = 0x6003_8004;
+/// Where the port's registers are: on the ESP32-C6, and on the ESP32-S3.
+const BASE: usize = if cfg!(target_arch = "riscv32") { 0x6000_f000 } else { 0x6003_8000 };
+const FIFO: usize = BASE;
+const STATE: usize = BASE + 4;
 const ROOM: u32 = 1 << 1;
 const WAITING: u32 = 1 << 2;
 const FLUSH: u32 = 1;
 /// The number of the USB frame, which a host counts up every millisecond.
-const FRAME: usize = 0x6003_8024;
+const FRAME: usize = BASE + 0x24;
 const FRAME_NUMBER: u32 = 0x7ff;
 
 /// Text is not written at all: there is no host, as on a battery, where even
@@ -35,6 +37,23 @@ pub fn look_for_host() -> bool {
 const PATIENCE: u64 = 32_000_000;
 /// The same for text, which may go unread: 0.1 s.
 const PATIENCE_TEXT: u64 = 1_600_000;
+
+/// Writes text to the first serial port as well, at the 115200 baud that the
+/// ROM leaves it at: many boards of the ESP32-C6 have their USB socket there.
+#[cfg(target_arch = "riscv32")]
+fn to_serial(text: &str) {
+    const FIFO: usize = 0x6000_0000;
+    const STATE: usize = 0x6000_001c;
+    let start = clock();
+    for byte in text.bytes() {
+        while peek(STATE) >> 16 & 0xff > 120 {
+            if clock() - start > PATIENCE {
+                return;
+            }
+        }
+        poke(FIFO, byte as u32);
+    }
+}
 
 /// The port. There is one, and one thread that uses it.
 pub struct Usb;
@@ -88,6 +107,8 @@ impl Line for Usb {
 
 impl fmt::Write for Usb {
     fn write_str(&mut self, s: &str) -> fmt::Result {
+        #[cfg(target_arch = "riscv32")]
+        to_serial(s);
         // It does not matter if nobody is listening. Once nobody has, as on
         // a battery, nothing waits for anybody again until there is room.
         static GONE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
