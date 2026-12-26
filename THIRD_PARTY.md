@@ -36,7 +36,7 @@ The firmware links Espressif's binary radio (PHY) library through the
 `esp-phy` crate. It is fetched by Cargo and not stored in this repository.
 Its terms are those of the crate and of Espressif.
 
-## ESP32-S3 sample engine: NoModem / esp-sdr
+## Sample engines of the ESP32 chips: NoModem / esp-sdr
 
 How the ESP32-S3's Wi-Fi hardware records and plays raw samples is not
 documented by Espressif. The register addresses, bit positions and ROM entry
@@ -45,6 +45,9 @@ NoModem (<https://github.com/jonathanmuller/NoModem>, AGPL-3.0) and from
 esp-sdr (<https://github.com/ESPARGOS/esp-sdr>, GPL-3.0). These are facts about
 the hardware, used for interoperability. No code, comments or structure of
 either project is included; the driver is written from scratch.
+
+The same holds for `firmware-c6/src/radio.rs` and `firmware-s31/src/radio.rs`,
+whose registers were learnt from esp-sdr.
 
 ## 3GPP specifications
 
