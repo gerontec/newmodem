@@ -19,6 +19,7 @@ pub mod pucch;
 pub mod pusch;
 pub mod resample;
 pub mod search;
+pub mod sib1;
 pub mod ssb;
 #[cfg(test)]
 pub(crate) mod testgen;

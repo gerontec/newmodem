@@ -1,5 +1,5 @@
 //! Lists the LTE and 5G NR cells that the board hears, much as `iwlist scan`
-//! does for Wi-Fi. It only receives: nothing in here switches the transmitter
+//! does for Wi-Fi, and whose LTE cells they are. It only receives: nothing in here switches the transmitter
 //! on. Needs no external memory.
 //!
 //! It starts by itself, tells what it is doing, and writes the list after
@@ -28,6 +28,7 @@ use core::ptr::addr_of_mut;
 use esp_hal::clock::CpuClock;
 use esp_hal::system::{CpuControl, Stack};
 use nrwave::phy::cells::{BEFORE, Finder, Found, Hit, Kind, LOOK, LOOK_STEP, Mib, WANTED, decibels};
+use nrwave::phy::sib1::{self, Networks, Sib1, Step};
 use radio::{Receiver, clock};
 use usb::Usb;
 
@@ -83,6 +84,11 @@ struct Entry {
     quality: f32,
     found: Found,
     mib: Option<(Mib, u64)>,
+    /// Whose cell it is, and how often that was tried to read.
+    networks: Option<Networks>,
+    tries: u32,
+    /// Where the radio has to be tuned to for it, in 100 kHz from the middle.
+    aside: i32,
     /// Sum of the frequency errors.
     offset_hz: f32,
 }
@@ -99,9 +105,12 @@ fn again(when: u64, kind: Kind, lead: u64) -> u64 {
 
 struct Scan {
     finder: &'static mut Finder,
+    sib: &'static mut Sib1,
     receiver: Receiver,
     entries: [Option<Entry>; 32],
     looks: u32,
+    /// Band and tuning of the next quick look.
+    quick: (usize, u32),
     /// Primary signals that did not turn out to be a cell.
     unclear: u32,
 }
@@ -123,7 +132,18 @@ fn work() {
     static mut FINDER: Finder = Finder::new();
     // SAFETY: only named here, and this runs once.
     let finder = unsafe { &mut *addr_of_mut!(FINDER) };
-    let mut scan = Scan { finder, receiver: Receiver::new(|_| ()), entries: [None; 32], looks: 0, unclear: 0 };
+    static mut SIB: Sib1 = Sib1::new();
+    // SAFETY: only named here, and this runs once.
+    let sib = unsafe { &mut *addr_of_mut!(SIB) };
+    let mut scan = Scan {
+        finder,
+        sib,
+        receiver: Receiver::new(|_| ()),
+        entries: [None; 32],
+        looks: 0,
+        quick: (0, BANDS[0].0 + REACH as u32),
+        unclear: 0,
+    };
     loop {
         let start = clock();
         let _ = write!(Usb, "\r\nscan: receive only, {SECONDS} s, crystal {XTAL_PPB} ppb\r\n");
@@ -137,11 +157,26 @@ fn work() {
                 for band in BANDS {
                     let mut middle = band.0 + REACH as u32;
                     while middle < band.1 + REACH as u32 {
-                        if !scan.look_around(kind, band, middle, end) {
+                        if !scan.look_around(kind, band, middle, false, end) {
                             break 'all;
+                        }
+                        // Where most cells are, over and over: fading has
+                        // them come and go.
+                        for _ in 0..4 {
+                            let (band, middle) = scan.quick;
+                            if !scan.look_around(Kind::Lte, BANDS[band], middle, true, end) {
+                                break 'all;
+                            }
+                            scan.quick = if middle + HOP < BANDS[band].1 + REACH as u32 {
+                                (band, middle + HOP)
+                            } else {
+                                let next = (band + 1) % BANDS.len();
+                                (next, BANDS[next].0 + REACH as u32)
+                            };
                         }
                         // Those that are known, once more.
                         scan.revisit();
+                        scan.networks(end);
                         middle += HOP;
                     }
                 }
@@ -157,8 +192,9 @@ fn work() {
 
 impl Scan {
     /// Looks at all channels around one tuning for a whole period of the
-    /// signal. Returns `false` once time is up or a byte came.
-    fn look_around(&mut self, kind: Kind, band: (u32, u32, u32, u8), middle: u32, end: u64) -> bool {
+    /// signal, or `quick`ly at the usual ones only. Returns `false` once time is
+    /// up or a byte came.
+    fn look_around(&mut self, kind: Kind, band: (u32, u32, u32, u8), middle: u32, quick: bool, end: u64) -> bool {
         self.tune(middle);
         // Where an NR cell may have its block: at 1200 N + 50 M kHz, with an M
         // of 1, 3 or 5. The 50 kHz that this is off are looked at as well.
@@ -179,6 +215,11 @@ impl Scan {
             // The best three that are better than their neighbours.
             let mut best = [(Hit { quality: 0.0, nid2: 0, at: 0 }, 0i32); 3];
             for step in first..=last {
+                // Bands are shared out in steps of 5 MHz, in band 3 not quite.
+                let apart = (middle as i32 + step + 1) % 25;
+                if quick && !(apart == 1 || band.3 == 3 && apart <= 2) {
+                    continue;
+                }
                 let hz = match kind {
                     Kind::Lte => step * 100_000,
                     Kind::Nr => {
@@ -236,6 +277,77 @@ impl Scan {
         }
     }
 
+    /// Reads whose cell it is, of the one tried least of those that have shown
+    /// their broadcast block.
+    fn networks(&mut self, end: u64) {
+        let open = |e: &Entry| e.kind == Kind::Lte && e.networks.is_none() && e.mib.is_some() && e.tries < 6;
+        let Some(place) = (0..self.entries.len())
+            .filter(|&i| self.entries[i].as_ref().is_some_and(open))
+            .min_by_key(|&i| self.entries[i].map_or(0, |e| e.tries))
+        else {
+            return;
+        };
+        let Some(e) = &mut self.entries[place] else { return };
+        e.tries += 1;
+        let (at, pci, last, mut aside) = (e.at, e.found.pci, e.last, e.aside);
+        let from = clock();
+        let over = move || clock() > end || clock() - from > 12 * TICKS;
+        // Its frame and the exact time, afresh.
+        self.tune(at);
+        let mut fresh = None;
+        while fresh.is_none() && !over() {
+            let next = again(last, Kind::Lte, BEFORE as u64);
+            let Ok((start, words)) = self.receiver.record(next - BEFORE as u64, WANTED) else { continue };
+            self.finder.load(words);
+            let hit = self.finder.primary(Kind::Lte, 0.0);
+            if hit.quality < Kind::Lte.threshold() / 2.0 {
+                continue;
+            }
+            let Some(f) = self.finder.identify(words, hit.at, Kind::Lte, hit.nid2, 0.0) else { continue };
+            if f.pci == pci {
+                fresh = f.mib.map(|m| (m, start + hit.at as u64, f.offset_hz));
+            }
+        }
+        let Some((mib, primary, offset_hz)) = fresh else { return };
+        // The start of subframe 5 in the next even frame.
+        let mut first = primary - sib1::TO_PRIMARY + if mib.frame % 2 == 1 { 240_000 } else { 80_000 };
+        let mut frame = mib.frame + mib.frame % 2;
+        self.sib.clear();
+        let mut tuned = 0;
+        while !over() {
+            if tuned != aside {
+                self.tune((at as i32 + aside) as u32);
+                tuned = aside;
+            }
+            let next = again(first, Kind::Nr, sib1::BEFORE as u64);
+            // The block comes as often as NR's primary signal.
+            let times = (next - first + Kind::Nr.period() / 2) / Kind::Nr.period();
+            let Ok((start, words)) = self.receiver.record(next - sib1::BEFORE as u64, sib1::WANTED) else { continue };
+            (first, frame) = (start + sib1::BEFORE as u64, ((frame as u64 + 2 * times) % 1_024) as u16);
+            let hz = offset_hz - tuned as f32 * 100_000.0;
+            let step = self.sib.add(self.finder, words, hz, pci, &mib, frame);
+            if step != Step::NoControl {
+                first = first.saturating_add_signed(self.sib.late() as i64);
+            }
+            match step {
+                Step::NoControl => (),
+                Step::NoBlock(side) => aside = (aside + 40 * side as i32).clamp(-40, 40),
+                Step::Read(networks) => {
+                    if let Some(e) = &mut self.entries[place] {
+                        e.networks = Some(networks);
+                    }
+                    let _ = write!(Usb, "scan: PCI {pci} belongs to");
+                    write_networks(&networks);
+                    let _ = write!(Usb, " ({} ms)\r\n", (clock() - from) / 16_000);
+                    break;
+                }
+            }
+        }
+        if let Some(e) = &mut self.entries[place] {
+            e.aside = aside;
+        }
+    }
+
     /// Records the cell again when its signals come, and notes what it is.
     fn identify(&mut self, kind: Kind, band: (u32, u32, u32, u8), middle: u32, hit: Hit, hz: i32, when: u64) {
         let (mut known, mut mib) = (None::<Found>, None);
@@ -252,7 +364,7 @@ impl Scan {
             if known.is_some_and(|k| k.pci != found.pci) {
                 continue;
             }
-            mib = mib.or(found.mib.map(|m| (m, at)));
+            mib = mib.or(found.mib.map(|m| (m, at + now.at as u64)));
             if known.is_none_or(|k| found.fit > k.fit) {
                 known = Some(found);
             }
@@ -281,6 +393,9 @@ impl Scan {
             quality: 0.0,
             found,
             mib: None,
+            networks: None,
+            tries: 0,
+            aside: 0,
             offset_hz: 0.0,
         };
         let place = match self.entries.iter().position(|e| e.as_ref().is_some_and(same)) {
@@ -288,7 +403,7 @@ impl Scan {
             None => {
                 let Some(i) = self.entries.iter().position(|e| e.is_none()) else { return };
                 let mhz = at as f32 / 10.0;
-                let _ = write!(Usb, "scan: new {kind:?} cell, {mhz:.1} MHz, PCI {}, {mib:?}\r\n", found.pci);
+                let _ = write!(Usb, "scan: new {kind:?} cell, {mhz:.1} MHz, PCI {}\r\n", found.pci);
                 self.entries[i] = Some(new);
                 i
             }
@@ -360,6 +475,13 @@ impl Scan {
                 e.quality * 100.0,
                 e.found.power_db
             );
+            if let Some(networks) = &e.networks {
+                let _ = write!(Usb, "                    Operator:");
+                write_networks(networks);
+                let _ = write!(Usb, " (SIB1, CRC ok)\r\n");
+            } else if e.kind == Kind::Lte {
+                let _ = write!(Usb, "                    Operator: not decoded\r\n");
+            }
             if let Some((m, _)) = e.mib {
                 let mhz = [1.4, 3.0, 5.0, 10.0, 15.0, 20.0]
                     [[6, 15, 25, 50, 75, 100].iter().position(|&b| b == m.blocks).unwrap_or(0)];
@@ -384,6 +506,12 @@ impl Scan {
             let _ = write!(Usb, "crystal: {ppb} ppb by these cells (built with {XTAL_PPB})\r\n");
         }
         let _ = write!(Usb, "END\r\n");
+    }
+}
+
+fn write_networks(networks: &Networks) {
+    for (i, n) in networks.iter().enumerate() {
+        let _ = write!(Usb, "{}{} [{n}]", if i > 0 { ", " } else { " " }, n.name().unwrap_or("unknown"));
     }
 }
 

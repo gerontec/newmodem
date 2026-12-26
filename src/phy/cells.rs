@@ -26,10 +26,10 @@ pub const BEFORE: usize = 1_600;
 /// Samples that it wants in all.
 pub const WANTED: usize = BEFORE + 7_200;
 /// Spacing of the subcarriers.
-const SPACING: f32 = 15_000.0;
+pub(super) const SPACING: f32 = 15_000.0;
 /// Samples of a symbol without its prefix, and with it.
-const USEFUL: f32 = 3_200.0 / 3.0;
-const STEP: f32 = USEFUL + 75.0;
+pub(super) const USEFUL: f32 = 3_200.0 / 3.0;
+pub(super) const STEP: f32 = USEFUL + 75.0;
 const TAU: f32 = core::f32::consts::TAU;
 
 /// Which kind of cell.
@@ -78,21 +78,21 @@ impl Kind {
 pub struct C(pub f32, pub f32);
 
 impl C {
-    const ZERO: Self = Self(0.0, 0.0);
-    fn turn(cycles: f32) -> Self {
+    pub(super) const ZERO: Self = Self(0.0, 0.0);
+    pub(super) fn turn(cycles: f32) -> Self {
         let (s, c) = sin_cos(cycles);
         Self(c, s)
     }
     #[inline(always)]
-    fn conj(self) -> Self {
+    pub(super) fn conj(self) -> Self {
         Self(self.0, -self.1)
     }
     #[inline(always)]
-    fn power(self) -> f32 {
+    pub(super) fn power(self) -> f32 {
         self.0 * self.0 + self.1 * self.1
     }
     #[inline(always)]
-    fn scale(self, by: f32) -> Self {
+    pub(super) fn scale(self, by: f32) -> Self {
         Self(self.0 * by, self.1 * by)
     }
 }
@@ -135,7 +135,7 @@ fn sin_cos(cycles: f32) -> (f32, f32) {
 }
 
 /// Angle of a number, in cycles, -0.5 to 0.5, to a thousandth.
-fn cycles(z: C) -> f32 {
+pub(super) fn cycles(z: C) -> f32 {
     let (a, b) = (z.0.abs(), z.1.abs());
     if a + b == 0.0 {
         return 0.0;
@@ -185,6 +185,10 @@ pub struct Mib {
     pub ports: u8,
     /// Number of the frame.
     pub frame: u16,
+    /// Whether the channel of the acknowledgements (PHICH) takes 3 symbols.
+    pub phich_long: bool,
+    /// Its size: 0 to 3 for a sixth, a half, one and two.
+    pub phich_size: u8,
 }
 
 /// A cell whose identity is known.
@@ -257,6 +261,11 @@ impl Finder {
             *s = sample(w) - mean;
         }
         transform(&mut self.spectrum, &self.turns);
+    }
+
+    /// Memory for others between two recordings.
+    pub(super) fn scratch(&mut self) -> &mut [C; LOOK] {
+        &mut self.spectrum
     }
 
     /// Looks for a primary signal around `offset_hz` from the radio's tuning.
@@ -490,11 +499,11 @@ impl Default for Finder {
     }
 }
 
-fn round(x: f32) -> i32 {
+pub(super) fn round(x: f32) -> i32 {
     (x + if x < 0.0 { -0.5 } else { 0.5 }) as i32
 }
 
-fn mean(words: &[u32]) -> C {
+pub(super) fn mean(words: &[u32]) -> C {
     words.iter().fold(C::ZERO, |a, &w| a + sample(w)).scale(1.0 / words.len() as f32)
 }
 
@@ -539,31 +548,32 @@ fn smooth(h: &mut [C]) {
 /// Subcarriers around `hz` of the symbol that starts at `start`: as many as
 /// `out` is long, which is odd.
 fn spectrum_at(words: &[u32], mean: C, start: f32, hz: f32, out: &mut [C]) {
-    let first = round(start) as usize;
-    let part = &words[first..first + 1_067];
     let half = (out.len() / 2) as i32;
-    // The middle turns on between symbols, the subcarriers start anew.
-    let reference = {
-        let c = hz / RATE_HZ;
-        // In two steps, to stay exact.
-        let at = first as f32 * c;
-        C::turn(-(at - at as i32 as f32))
-    };
-    // Blocks of samples share the slow part of the turning.
     for (k, out) in out.iter_mut().enumerate() {
-        let c = (hz + (k as i32 - half) as f32 * SPACING) / RATE_HZ;
-        let step = C::turn(-c);
-        let mut sum = C::ZERO;
-        for (b, block) in part.chunks(128).enumerate() {
-            let at = c * (128 * b) as f32;
-            let mut w = C::turn(-(at - at as i32 as f32));
-            for &word in block {
-                sum = sum + (sample(word) - mean) * w;
-                w = w * step;
-            }
-        }
-        *out = sum * reference;
+        *out = tone(words, mean, start, hz, (k as i32 - half) as f32 * SPACING);
     }
+}
+
+/// The subcarrier `from_middle` hertz from the middle of the cell, which is at
+/// `hz`, of the symbol that starts at `start`.
+pub(super) fn tone(words: &[u32], mean: C, start: f32, hz: f32, from_middle: f32) -> C {
+    let first = round(start) as usize;
+    let c = (hz + from_middle) / RATE_HZ;
+    let step = C::turn(-c);
+    let mut sum = C::ZERO;
+    // Blocks of samples share the slow part of the turning.
+    for (b, block) in words[first..first + 1_067].chunks(128).enumerate() {
+        let at = c * (128 * b) as f32;
+        let mut w = C::turn(-(at - at as i32 as f32));
+        for &word in block {
+            sum = sum + (sample(word) - mean) * w;
+            w = w * step;
+        }
+    }
+    // The middle turns on between symbols, the subcarriers start anew: at
+    // `start`, which is between two samples.
+    let at = first as f32 * (hz / RATE_HZ) + (first as f32 - start) * (from_middle / RATE_HZ);
+    sum * C::turn(-(at - at as i32 as f32))
 }
 
 /// Element `n` of 63 of LTE's primary signal, the one in the middle included.
@@ -737,48 +747,44 @@ fn pilots(pci: u16, l: usize, first: usize, row: &[C; 72], out: &mut [C; 72]) {
 }
 
 /// Order of the columns of the interleaver for convolutional codes.
-const COLUMNS: [u8; 32] = [
+pub(super) const COLUMNS: [u8; 32] = [
     1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31, 0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14,
     30,
 ];
-/// Bits with their checksum.
+/// Bits of the broadcast block with their checksum.
 const MESSAGE: usize = 40;
-
-/// Place of coded bit `i` of the 120 that are sent: stream and number.
-fn places() -> [(u8, u8); 3 * MESSAGE] {
-    let mut out = [(0, 0); 3 * MESSAGE];
-    let mut n = 0;
-    for stream in 0..3 {
-        for &column in &COLUMNS {
-            for row in 0..2 {
-                // 24 of the 64 places are empty, at the start.
-                if let Some(bit) = (32 * row + column as usize).checked_sub(64 - MESSAGE) {
-                    out[n] = (stream, bit as u8);
-                    n += 1;
-                }
-            }
-        }
-    }
-    out
-}
+/// Most bits that [`tail_biting`] takes.
+const MOST: usize = 48;
 
 /// What the code of rate 1/3 sends for a state with the new bit on top.
 fn parity(register: usize) -> [f32; 3] {
     [0o133usize, 0o171, 0o165].map(|g| if (register & g).count_ones() % 2 == 1 { -1.0 } else { 1.0 })
 }
 
-/// Decodes the block, positive values being zeros, and checks it.
-fn message(coded: &[f32; 120], ports: u8, quarter: u16) -> Option<Mib> {
-    let mut soft = [[0.0f32; 3]; MESSAGE];
-    for (&x, (stream, bit)) in coded.iter().zip(places()) {
-        soft[bit as usize][stream as usize] = x;
+/// Decodes `n` bits of LTE's code that bites its tail, TS 36.212 sections
+/// 5.1.3.1 and 5.1.4.2, from their `3 n` coded ones in the order in which they
+/// are sent. Positive values are zeros.
+pub(super) fn tail_biting(coded: &[f32], n: usize) -> u64 {
+    let mut soft = [[0.0f32; 3]; MOST];
+    let rows = n.div_ceil(32);
+    let mut values = coded.iter();
+    for stream in 0..3 {
+        for &column in &COLUMNS {
+            for row in 0..rows {
+                // The places at the start are empty.
+                if let Some(bit) = (32 * row + column as usize).checked_sub(32 * rows - n) {
+                    soft[bit][stream] = values.next().copied().unwrap_or(0.0);
+                }
+            }
+        }
     }
-    // Viterbi's algorithm three times round, as the code bites its tail.
+    // Viterbi's algorithm three times round.
     const ROUNDS: usize = 3;
-    let mut from = [0u64; ROUNDS * MESSAGE];
+    let mut from = [0u64; ROUNDS * MOST];
+    let from = &mut from[..ROUNDS * n];
     let mut score = [0.0f32; 64];
     for (t, from) in from.iter_mut().enumerate() {
-        let now = &soft[t % MESSAGE];
+        let now = &soft[t % n];
         let old = score;
         for (state, score) in score.iter_mut().enumerate() {
             // The newest bit is the highest of a state.
@@ -795,11 +801,17 @@ fn message(coded: &[f32; 120], ports: u8, quarter: u16) -> Option<Mib> {
     let mut state = (0..64).fold(0, |best, s| if score[s] > score[best] { s } else { best });
     let mut bits = 0u64;
     for t in (0..from.len()).rev() {
-        if t / MESSAGE == 1 {
-            bits |= ((state >> 5) as u64) << (MESSAGE - 1 - t % MESSAGE);
+        if t / n == 1 {
+            bits |= ((state >> 5) as u64) << (n - 1 - t % n);
         }
         state = state << 1 & 63 | (from[t] >> state & 1) as usize;
     }
+    bits
+}
+
+/// Decodes the broadcast block, positive values being zeros, and checks it.
+fn message(coded: &[f32; 120], ports: u8, quarter: u16) -> Option<Mib> {
+    let bits = tail_biting(coded, MESSAGE);
     let data = (bits >> 16) as u32;
     let mask = match ports {
         1 => 0,
@@ -813,7 +825,13 @@ fn message(coded: &[f32; 120], ports: u8, quarter: u16) -> Option<Mib> {
         return None;
     }
     let blocks = *[6, 15, 25, 50, 75, 100].get((data >> 21) as usize)?;
-    Some(Mib { blocks, ports, frame: (data >> 10 & 0xff) as u16 * 4 + quarter })
+    Some(Mib {
+        blocks,
+        ports,
+        frame: (data >> 10 & 0xff) as u16 * 4 + quarter,
+        phich_long: data >> 20 & 1 == 1,
+        phich_size: (data >> 18 & 3) as u8,
+    })
 }
 
 #[cfg(test)]
@@ -851,6 +869,16 @@ mod tests {
                 })
                 .collect()
         }
+    }
+
+    /// Place of coded bit `i` of the 120 that are sent: stream and number.
+    fn places() -> [(u8, u8); 120] {
+        let mut out = [(0, 0); 120];
+        let all = (0..3).flat_map(|s| COLUMNS.iter().flat_map(move |&c| [c as i32 - 24, c as i32 + 8].map(|b| (s, b))));
+        for (out, (stream, bit)) in out.iter_mut().zip(all.filter(|p| p.1 >= 0)) {
+            *out = (stream, bit as u8);
+        }
+        out
     }
 
     fn encode(data: u32, ports: u8) -> [u8; 120] {
@@ -934,7 +962,16 @@ mod tests {
             let found = finder.identify(&words, hit.at, Kind::Lte, hit.nid2, hz).expect("a cell");
             assert_eq!(found.pci, pci);
             assert!((found.offset_hz - 900.0).abs() < 200.0, "{found:?}");
-            assert_eq!(found.mib, Some(Mib { blocks: 100, ports: ports as u8, frame: 0xa7 * 4 + quarter as u16 }));
+            assert_eq!(
+                found.mib,
+                Some(Mib {
+                    blocks: 100,
+                    ports: ports as u8,
+                    frame: 0xa7 * 4 + quarter as u16,
+                    phich_long: true,
+                    phich_size: 1
+                })
+            );
         }
     }
 
