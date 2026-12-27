@@ -3,3 +3,4 @@
 /firmware/target
 /.vscode
 /newmodem.sim
+*.kicad_prl

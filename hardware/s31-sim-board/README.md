@@ -40,5 +40,10 @@ Both SIMs run on their own 3.0 V regulator (U4), because class B cards take 3.30
 The radio has no filters for mobile bands and is not approved for them. Receive only,
 or cabled in a shielded lab.
 
-The footprint of the module is derived from Espressif's
-[kicad-libraries](https://github.com/espressif/kicad-libraries).
+## License
+
+Open source: MIT OR Apache-2.0, at your option, like the rest of the repository
+(`LICENSE-MIT`, `LICENSE-APACHE`). This covers the board, the fabrication files and the
+scripts. The footprint of the module is derived from Espressif's
+[kicad-libraries](https://github.com/espressif/kicad-libraries) and stays under CC-BY-SA-4.0
+with Espressif's exception for designs, see `THIRD_PARTY.md`.
