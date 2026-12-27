@@ -54,3 +54,15 @@ whose registers were learnt from esp-sdr.
 Constants, tables and the message grammar in `src/stack/schema_tables.rs`
 follow 3GPP TS 38.211, 38.212, 38.213, 38.214, 38.321, 38.322, 38.323, 38.331,
 24.501, 33.501 and 35.206 / 35.208.
+
+## Module footprint from Espressif (CC-BY-SA-4.0)
+
+`hardware/s31-sim-board/lib.pretty/ESP32-S31-WROOM-3U.kicad_mod` is changed from
+`ESP32-S31-WROOM-3` in <https://github.com/espressif/kicad-libraries>: the antenna
+area is removed and the outline shortened for the 3U version. License: CC-BY-SA-4.0
+with Espressif's exception for designs that use the library.
+
+## Form of the Bundesnetzagentur
+
+The last pages of `docs/esp32-5g.pdf` are the official form for trial radio, with
+entries by this project.
