@@ -4,9 +4,6 @@ U1,1,ESP32-S31-WROOM-3U-N16R16V,Chips,8.2200,8.22,"DigiKey, price of the version
 "C2,C10,C14,C19,C8,C24,C6,C43,C44,C45,C47",11,100nF,Small parts,0.0043,0.05,LCSC C1525
 "R1,R2,R3,R10,R11,R12,R13,R14,R15,R25,R26,R7,R8,R5,R56",15,10k,Small parts,0.0033,0.05,LCSC C25744 and similar
 "C3,C15,C9,C25,C7,C16,C41,C42",8,1uF,Small parts,0.0081,0.06,LCSC C52923
-J1,1,SMA for U1,Connectors,5.4143,5.41,LCSC C5199907
-R4,1,0R,Small parts,0.0033,0.00,LCSC C25744 and similar
-J2,1,U.FL,Connectors,0.2244,0.22,LCSC C88373
 U4,1,XC6206P302MR,Chips,0.1644,0.16,LCSC C9972
 J4,1,microSD,Connectors,1.3966,1.40,LCSC C114218
 C11,1,10uF,Small parts,0.0692,0.07,LCSC C15850
@@ -16,11 +13,6 @@ J5,1,USB-C,Connectors,0.1872,0.19,LCSC C165948
 "R18,R19",2,0R,Small parts,0.0033,0.01,LCSC C25744 and similar
 U3,1,AMS1117-3.3,Chips,0.2094,0.21,LCSC C6186
 J8,1,"M.2 key B, 4.2 mm",Connectors,1.9309,1.93,LCSC C590859
-J9,1,SMA modem 1,Connectors,5.4143,5.41,LCSC C5199907
-"J13,J14,J15,J16",4,U.FL,Connectors,0.2244,0.90,LCSC C88373
-J10,1,SMA modem 2,Connectors,5.4143,5.41,LCSC C5199907
-J11,1,SMA modem 3,Connectors,5.4143,5.41,LCSC C5199907
-J12,1,SMA modem 4,Connectors,5.4143,5.41,LCSC C5199907
 U5,1,TPS565208,Chips,0.7344,0.73,LCSC C2650336
 L1,1,2.2uH,Small parts,0.2195,0.22,LCSC C408456
 "C17,C18",2,10uF,Small parts,0.0692,0.14,LCSC C15850
@@ -36,7 +28,6 @@ J3,1,SIM 1,Connectors,0.6500,0.65,DigiKey
 J17,1,SIM 2,Connectors,0.6500,0.65,DigiKey
 "R38,R39,R41",3,0R,Small parts,0.0033,0.01,LCSC C25744 and similar
 R40,1,22R,Small parts,0.0033,0.00,LCSC C25744 and similar
-U2,1,eSIM MFF2,eSIM chip,22.5000,22.50,"Techship, 19.20 euros, sold out on 27 December 2026"
 "R34,R35,R37",3,0R,Small parts,0.0033,0.01,LCSC C25744 and similar
 R36,1,22R,Small parts,0.0033,0.00,LCSC C25744 and similar
 F1,1,4A,Small parts,0.1072,0.11,LCSC C7542976
@@ -57,9 +48,9 @@ D3,1,green,Small parts,0.0117,0.01,LCSC C12624
 R20,1,1k,Small parts,0.0033,0.00,LCSC C25744 and similar
 J6,1,1x14,Connectors,0.2453,0.25,LCSC C2897377
 J7,1,2x13,Connectors,0.4344,0.43,LCSC C2897414
-M1,1,5G modem,5G module,139.3000,139.30,"eBay, used, one listing"
+M1,1,LTE modem,LTE module,25.0000,25.00,"eBay, new, item 395600206205"
 -,1,"spacer 2.5 mm, M3 screw and nut","Antennas, cables, screws",0.5000,0.50,estimate
--,4,"4 x pigtail U.FL to MHF4, 50 mm","Antennas, cables, screws",1.5000,6.00,estimate
--,4,"4 x LTE/5G antenna, SMA","Antennas, cables, screws",3.5000,14.00,estimate
--,1,"pigtail U.FL to U.FL, 30-50 mm","Antennas, cables, screws",1.5000,1.50,estimate
--,1,"antenna for the ESP32-S31, SMA","Antennas, cables, screws",3.5000,3.50,estimate
+-,2,"cable MHF4 to SMA jack, 100-150 mm","Antennas, cables, screws",2.0000,4.00,estimate
+-,2,"LTE antenna, SMA","Antennas, cables, screws",3.0000,6.00,estimate
+-,1,"cable U.FL to SMA jack, 100-150 mm","Antennas, cables, screws",2.0000,2.00,estimate
+-,1,"antenna for U1, SMA","Antennas, cables, screws",3.0000,3.00,estimate

@@ -1,4 +1,4 @@
-(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "3347a276-d2b4-561f-b3c3-0aa6d3da94af") (paper "A3") (title_block (title "5G USB gateway: Ethernet") (date "2026-12-27") (rev "r0.2") (company "github.com/gerontec/newmodem") (comment 1 "Designed, not built. MIT OR Apache-2.0"))
+(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "3347a276-d2b4-561f-b3c3-0aa6d3da94af") (paper "A3") (title_block (title "LTE USB gateway: Ethernet") (date "2026-12-27") (rev "r0.3") (company "github.com/gerontec/newmodem") (comment 1 "Designed, not built. MIT OR Apache-2.0"))
 (lib_symbols
 (symbol "Device:C"
 		(pin_numbers

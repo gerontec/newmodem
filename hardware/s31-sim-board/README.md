@@ -1,8 +1,11 @@
-# 5G USB gateway board, r0.2
+# LTE USB gateway board, r0.3
 
-A low-cost 5G data gateway: a certified 5G module in an M.2 slot, two nano-SIM holders and
+A low-cost LTE data gateway: a certified LTE module in an M.2 slot, two nano-SIM holders and
 an ESP32-S31 with Ethernet. The modem connects by USB to a Linux host, for example a router with
-OpenWrt. 150 x 62 mm, 4 layers.
+OpenWrt. 150 x 62 mm, 4 layers. Parts: about 63 US dollars.
+
+Versions up to r0.2 used a 5G module, which alone cost 139 dollars or more. The slot still takes such cards:
+there is a screw hole for 42 mm (LTE) and one for 52 mm (5G).
 
 **Designed, never built.** The KiCad design check reports no errors, but nobody has
 tested the circuit.
@@ -15,7 +18,7 @@ This shows that both say the same, not that the circuit works.
 
 ![Board at an angle](board-3d.png)
 
-Computer drawings, not photos. The ESP32-S31, the 5G module with its socket, the RJ45 jack, the USB-C sockets
+Computer drawings, not photos. The ESP32-S31, the LTE module with its socket, the RJ45 jack, the USB-C sockets
 and a few chips are simple boxes; the other part models are from the KiCad library.
 The bare board:
 
@@ -23,52 +26,51 @@ The bare board:
 
 | Part | Connection |
 | --- | --- |
-| 5G module (J8, M.2 key B, 30 x 52 mm) | Fibocom FM150-AE, version -1X or -21 for Europe. Not the -0X (China) |
+| LTE module (J8, M.2 key B, 30 x 42 mm) | Fibocom FM101-GL-00. **Not the -12:** its USB 2.0 is only for updates and debugging |
 | USB-C "LINUX HOST" (J18) | USB 2.0 of the modem. The board takes no power from it |
 | USB-C "POWER 5V 3A" (J5) | Supplies the whole board; also flashes the ESP32-S31 (D- IO33, D+ IO34) |
-| SIM 1 (J3), SIM 2 (J17) | The two SIM ports of the modem, for example Telekom and Vodafone |
-| eSIM, MFF2 (U2) | ESP32-S31: RST IO48, CLK IO49, I/O IO50. With R30-R33 instead of R34-R41 it replaces SIM 2 |
-| Modem antennas ANT1-ANT4 (J9-J12, SMA) | U.FL J13-J16, then short cables to the module |
+| SIM 1 (J3) | First SIM port of the modem |
+| SIM 2 (J17) | Second SIM port of the M.2 slot. May not work with this module, see below |
+| Antennas | Cables from the modem and from the ESP32-S31 straight to SMA jacks in the case. J1, J2, J9-J16 are empty places for jacks on the board |
+| eSIM, MFF2 (U2), not fitted | ESP32-S31: RST IO48, CLK IO49, I/O IO50. Only for the `client` program |
 | Ethernet 10/100 (J20) | LAN8720A (U8) at the ESP32-S31: TXD0 IO8, TXD1 IO9, TXEN IO12, clock in IO13, CRS_DV IO15, RXD1 IO18, RXD0 IO19, MDC IO10, MDIO IO11, address 0 |
 | Modem control | ESP32-S31: power IO45 (low = off), radio IO46 (low = off), reset IO47 (high = reset). On by default |
 | microSD (J4) | D0-D3 IO20-IO23, CLK IO24, CMD IO25, detect IO35 |
-| Antenna of the ESP32-S31 (J1, SMA) | J2 (U.FL), then a short cable to the module |
 
 ## What to know first
 
-- **The two SIMs are not used at the same time.** The modem supports dual SIM, single standby:
-  it switches between them, for example when one network fails. It does not add their speeds.
+- **The second SIM holder may stay without function.** The [hardware guide](https://manuals.plus/m/91f021429fc7259b32f6f6b519298e57d8f2fb986b966739a2558f1dc778b160) describes the two SIMs of the
+  FM101-GL as one embedded eSIM and one SIM interface (seen only as an excerpt). Then Telekom goes into SIM 1 and Vodafone
+  needs an eSIM profile in the module, or the other way round. The sister modules FM101-NA and FM101-CG have the second SIM on the
+  same pins as this board. Ask the seller for the pin table before you count on two cards.
+- Only one SIM is active at a time.
 - **The Ethernet port belongs to the ESP32-S31, not to the modem.** The internet connection goes
   over USB to the Linux host, which passes it on by its own network ports.
-- **USB 2.0 is the limit**, 480 Mbit/s minus overhead. The module could do more over USB 3.1 or PCIe.
+- USB 2.0 (480 Mbit/s minus overhead) is enough: the module reaches 300 Mbit/s down and 50 Mbit/s up.
 - **OpenWrt does not run on the ESP32-S31.** It needs a processor that runs Linux.
 - The `client` program uses IO17-IO19 for the eSIM. Change them to the pins above for this board.
 
 ## Linux and OpenWrt
 
-The drivers `option` and `qmi_wwan` in Linux know the USB ID 2cb7:0104, which users report for the FM150
-in mode 17 (`AT+GTUSBMODE=17`). Not tried with this board.
+The drivers `cdc_mbim` and `option` in Linux know the module as [USB ID 2cb7:01a2](https://lore.kernel.org/linux-usb/20211115135906.52702-1-superzmj@fibocom.com/T/). Not tried with this board.
 
     # OpenWrt 25.12
-    apk add kmod-usb-net-qmi-wwan kmod-usb-serial-option uqmi luci-proto-qmi
+    apk add kmod-usb-net-cdc-mbim kmod-usb-serial-option umbim luci-proto-mbim
     uci set network.wwan=interface
-    uci set network.wwan.proto='qmi'
+    uci set network.wwan.proto='mbim'
     uci set network.wwan.device='/dev/cdc-wdm0'
     uci set network.wwan.apn='internet.telekom'    # Vodafone: web.vodafone.de
     uci add_list firewall.@zone[1].network='wwan'
     uci commit; service network restart
 
-`AT+GTDUALSIM=0` selects SIM 1 and `AT+GTDUALSIM=1` SIM 2. This syntax is from the manual of the
-FM350; the FM150-AE answers the query with the same values. Expect the modem to restart.
+Laptop modules can carry a transmit lock (FCC lock) that must be released after each start. Whether this one does is not known.
 
-## Approval of the 5G module
+## Approval of the LTE module
 
 - [Certified modules of Deutsche Telekom](https://hardware.iot.telekom.com/en/device/module/?telekom=true):
-  lists FM150-AE and FM150-AE-21 (read on 27 December 2026).
-- [Datasheet FM150-AE](https://hardware.iot.telekom.com/attachment/device_attachments/FIBOCOM%20FM150-AE%20Datasheet_V3.0.pdf)
-  and [FM150-AE-21](https://hardware.iot.telekom.com/attachment/device_attachments/datasheet_re-fm5g150ae210_1.pdf).
-- Vodafone: no proof found for the FM150-AE. The datasheet of the -21 names Vodafone (VDF) as planned
-  or in progress. Ask Vodafone or Fibocom.
+  lists FM101-GL-00, FM101-GL-12 and FM101R-GL (read on 27 December 2026).
+- [Datasheet FM101-GL-00](https://hardware.iot.telekom.com/attachment/device_attachments/Fibocom%20FM101-GL-00%20Datasheet_V13_20220506.pdf): names Vodafone and DTAG (Telekom) among the approvals.
+  It does not say whether the Vodafone approval covers Germany.
 - The certificates cover the module. Whoever sells the finished board still has to assess it
   under the Radio Equipment Directive 2014/53/EU.
 
@@ -90,7 +92,8 @@ Receive only, or cabled in a shielded lab.
 
 ![Voltage at the modem](simulation/supply.png)
 
-`simulation/supply.py` runs the 3.7 V supply (U5) in ngspice with a load of 0.1 A, then 2.5 A. The modem allows 3.135 to 4.4 V.
+`simulation/supply.py` runs the 3.7 V supply (U5) in ngspice with a load of 0.1 A, then 2.5 A, the value of a 5G module.
+The LTE module probably needs less. Both allow 3.135 to 4.4 V.
 
 | Case | Modem lowest | Modem highest | U5 input lowest |
 | --- | --- | --- | --- |
@@ -121,30 +124,29 @@ the list with sources is `production/cost.csv`.
 | Group | USD |
 | --- | --- |
 | Chips, with the ESP32-S31 (8.22) | 11 |
-| Connectors; 27 of it for five Samtec SMA jacks | 36 |
+| Connectors | 7 |
 | Resistors, capacitors, coil, fuse, buttons | 4 |
-| **Parts on the board** | **51** |
-| 5G module FM150-AE, used | 139 |
-| Antennas, cables, screws (estimate) | 26 |
-| eSIM chip, optional | 23 |
-| **All together** | **about 240** |
+| **Parts on the board** | **23** |
+| LTE module FM101-GL, new ([eBay](https://www.ebay.com/itm/395600206205)) | 25 |
+| Antennas, cables, screws (estimate) | 16 |
+| **All together** | **about 63** |
 
-- The 5G module decides the price: [139](https://www.ebay.com/itm/306428232046) to [200](https://www.ebay.co.uk/itm/326162517718)
-  used, [178](https://shop.richardsonrfpd.com/Products/Product/FM150-AE) at a distributor without stock.
-- Generic SMA jacks cost about 0.41 each instead of 5.41 and save 25. Compare their pads with the footprint first.
+- The module is offered from [19 dollars](https://www.aliexpress.com/item/1005010692553880.html). Check that it is the -00.
+- Finished LTE routers start near 60 euros, with case, Wi-Fi and approval. The board is worth building for its open design, not to save money.
 - LCSC prices are for small quantities, but many small parts are only sold in packs of 10 to 100.
 
 ## Check before ordering
 
-- **M.2 socket:** key B, 4.2 mm high, TE 2199230-3. The pins follow the manuals of the sister modules
-  FM150-NA and FM350-GL; compare them with the manual of the version you buy.
-- **Module variant:** used modules are often sold as "FM150-AE" without the suffix.
-- **Power:** the manual gives up to 2.5 A at the modem. Use a supply with 5 V and 3 A; a USB port of a PC is not enough.
+- **M.2 socket:** key B, 4.2 mm high, TE 2199230-3. The pins follow the manuals of the Fibocom modules
+  FM150-NA and FM350-GL. For the FM101 only USB, SIM 1 and, on sister modules, SIM 2 were compared. Check supply, power switch, radio switch and
+  reset against the FM101-GL hardware guide before you order.
+- **Module variant:** sellers often write only "FM101-GL". Ask for the -00.
+- **Power:** use a supply with 5 V and 3 A.
 - Order code of the ESP32-S31 module: it must be the 3U version, with the antenna connector.
 - Pin numbers and pad size of the eSIM chip you buy, against its datasheet.
 - Rotations in `cpl.csv`: assembly houses count them differently.
 - Impedances were calculated for 0.21 mm of FR-4, not simulated: antenna lines 0.35 mm (50 ohm),
-  modem USB pair 0.25 mm with 0.2 mm gap (90 ohm). The autorouter drew the short Ethernet pairs without impedance control.
+  USB pair of the modem 0.25 mm with 0.2 mm gap (90 ohm). The autorouter drew the short Ethernet pairs without impedance control.
 - The nano-SIM holders are hinged, not push-in trays. Card detection is not connected.
 
 ## License

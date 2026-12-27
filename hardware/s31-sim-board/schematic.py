@@ -103,15 +103,15 @@ exec(open(HERE+'schematic_sheets.py').read())
 parts={r for r in FP if not r.startswith('H')}
 assert parts==done,(parts-done,done-parts)
 want={k for k in NET if k[0] in parts}; assert want==seen,(sorted(want-seen)[:20],sorted(seen-want)[:20])
-head=lambda uid,paper,title:f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid {q(uid)}) (paper {q(paper)}) (title_block (title {q(title)}) (date "2026-12-27") (rev "r0.2") (company "github.com/gerontec/newmodem") (comment 1 "Designed, not built. MIT OR Apache-2.0"))\n'
+head=lambda uid,paper,title:f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid {q(uid)}) (paper {q(paper)}) (title_block (title {q(title)}) (date "2026-12-27") (rev "r0.3") (company "github.com/gerontec/newmodem") (comment 1 "Designed, not built. MIT OR Apache-2.0"))\n'
 for s in SHEETS:
-    open(HERE+s.file,'w').write(head(U('file',s.file),'A3','5G USB gateway: '+s.title)+'(lib_symbols\n'+'\n'.join(LIBS[k] for k in sorted(s.used))+'\n)\n'+'\n'.join(s.o)+'\n(embedded_fonts no)\n)\n')
+    open(HERE+s.file,'w').write(head(U('file',s.file),'A3','LTE USB gateway: '+s.title)+'(lib_symbols\n'+'\n'.join(LIBS[k] for k in sorted(s.used))+'\n)\n'+'\n'.join(s.o)+'\n(embedded_fonts no)\n)\n')
 o=[]; t=lambda s,x,y,z,bold='':o.append(f'(text {q(s)} (exclude_from_sim no) (at {x} {y} 0) {FX(z,"left bottom",bold)} (uuid {q(U("roottext",x,y))}))')
 for s,(x,y,w,h) in zip(SHEETS,BLOCKS):
     o.append(f'(sheet (at {x} {y}) (size {w} {h}) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.25) (type solid)) (fill (color 235 242 250 1)) (uuid {q(U("sheet",s.file))}) (property "Sheetname" {q(s.title)} (at {x} {y-1} 0) {FX(2,"left bottom")}) (property "Sheetfile" {q(s.file)} (at {x} {y+h+1} 0) {FX(1.2,"left top")}) (instances (project {q(PRJ)} (path "/{U("root")}" (page "{s.page}")))))')
 for a in TEXTS: t(*a)
 for x,y,x2,y2 in LINES: o.append(f'(polyline (pts (xy {x} {y}) (xy {x2} {y2})) (stroke (width 0.4) (type solid)) (uuid {q(U("line",x,y,x2,y2))}))')
-open(HERE+PRJ+'.kicad_sch','w').write(head(U('root'),'A4','5G USB gateway: overview')+'(lib_symbols)\n'+'\n'.join(o)+'\n(sheet_instances (path "/" (page "1")))\n(embedded_fonts no)\n)\n')
+open(HERE+PRJ+'.kicad_sch','w').write(head(U('root'),'A4','LTE USB gateway: overview')+'(lib_symbols)\n'+'\n'.join(o)+'\n(sheet_instances (path "/" (page "1")))\n(embedded_fonts no)\n)\n')
 open(HERE+'gateway.kicad_sym','w').write('(kicad_symbol_lib (version 20241209) (generator "schematic_py") (generator_version "9.0")\n'+'\n'.join(OWN[k] for k in sorted(OWN))+'\n)\n')
 open(HERE+'sym-lib-table','w').write('(sym_lib_table\n  (version 7)\n  (lib (name "gateway")(type "KiCad")(uri "${KIPRJMOD}/gateway.kicad_sym")(options "")(descr ""))\n)\n')
 print(len(done),'parts on',len(SHEETS),'sheets')

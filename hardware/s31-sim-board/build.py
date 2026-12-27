@@ -50,11 +50,11 @@ add('C3','1uF',C4,24.7,12.6,180,two('EN','GND'))
 add('R2','10k',R4,50.7,8.4,90,two('BOOT','3V3'))
 add('R3','10k',R4,47.6,33,90,two('3V3','IO37'))
 # --- antenna ---
-add('J1','SMA for U1','Connector_Coaxial:SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount',12,2.1,90,{'1':'RF_ANT','2':'GND'},'SMA-J-P-H-ST-EM1',ref_at=(17.2,2.5))
+add('J1','SMA for U1','Connector_Coaxial:SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount',12,2.1,90,{'1':'RF_ANT','2':'GND'},'SMA-J-P-H-ST-EM1',dnp=True,ref_at=(17.2,2.5),note='only with antenna jacks on the board')
 add('C4','DNP',C4,12.48,5.25,0,two('RF_ANT','GND'),dnp=True,note='matching')
-add('R4','0R',R4,12,6.7,90,two('RF_UFL','RF_ANT'),note='matching, series')
+add('R4','0R',R4,12,6.7,90,two('RF_UFL','RF_ANT'),dnp=True,note='only with antenna jacks on the board')
 add('C5','DNP',C4,12.48,8.2,0,two('RF_UFL','GND'),dnp=True,note='matching')
-add('J2','U.FL','Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical',12,11.4,-90,{'1':'RF_UFL','2':'GND'},'U.FL-R-SMT-1(10)',ref_at=(12,14.4),note='pigtail U.FL-U.FL, 30-50 mm, to U1')
+add('J2','U.FL','Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical',12,11.4,-90,{'1':'RF_UFL','2':'GND'},'U.FL-R-SMT-1(10)',dnp=True,ref_at=(12,14.4),note='only with antenna jacks on the board')
 # --- 3.0 V for a SIM that U1 reads itself ---
 # SIM cards take 3.30 V at most, so they get their own 3.0 V
 add('U4','XC6206P302MR','Package_TO_SOT_SMD:SOT-23',12.6,20.6,0,{'1':'GND','2':'VSIM','3':'+5V'},'XC6206P302MR-G',ref_at=(12.6,18.4),note='3.0 V for the eSIM')
@@ -78,16 +78,17 @@ add('C12','22uF',C8,69.4,52.5,90,two('+5V','GND'),note='10 V X5R')
 add('C13','22uF',C8,58.2,44.2,180,two('3V3','GND'),note='10 V X5R')
 add('C14','100nF',C4,58.2,46.2,180,two('3V3','GND'))
 
-# --- 5G modem: M.2 key B socket, card 30 x 52 mm. Pins from the Fibocom FM150 manual ---
+# --- LTE modem: M.2 key B socket, card 30 x 42 mm (H7) or 30 x 52 mm (H6). Pins from the Fibocom FM150 manual ---
 MX,MY=120,7
 m2={str(k):'GND' for k in (3,5,11,27,33,39,45,51,57,71)}
 m2.update({str(k):'VMODEM' for k in (2,4,70,72,74)})
 m2.update({'6':'IO45','7':'MDM_DP','8':'IO46','9':'MDM_DN','10':'MDM_LED','67':'MDM_RST','30':'UIM1_RST','32':'UIM1_CLK','34':'UIM1_IO','36':'UIM1_VCC','42':'UIM2_IO','44':'UIM2_CLK','46':'UIM2_RST','48':'UIM2_VCC','MP':'GND'})
 add('J8','M.2 key B, 4.2 mm','Connector_PCBEdge:TE_M.2_B_2x38-1MP_P0.5mm',MX,MY,0,m2,'TE 2199230-3',ref_at=(133.5,7),note='check key and height before ordering')
-f=pcbnew.FootprintLoad(LIB+'MountingHole.pretty','MountingHole_3.2mm_M3'); f.SetFPID(pcbnew.LIB_ID('MountingHole','MountingHole_3.2mm_M3')); f.SetReference('H6'); f.Reference().SetVisible(False); f.SetAttributes(pcbnew.FP_EXCLUDE_FROM_BOM|pcbnew.FP_EXCLUDE_FROM_POS_FILES); b.Add(f); f.SetPosition(P(MX,MY-.25+52))
+for h,y in (('H6',52),('H7',42)):
+    f=pcbnew.FootprintLoad(LIB+'MountingHole.pretty','MountingHole_3.2mm_M3'); f.SetFPID(pcbnew.LIB_ID('MountingHole','MountingHole_3.2mm_M3')); f.SetReference(h); f.Reference().SetVisible(False); f.SetAttributes(pcbnew.FP_EXCLUDE_FROM_BOM|pcbnew.FP_EXCLUDE_FROM_POS_FILES); b.Add(f); f.SetPosition(P(MX,MY-.25+y))
 for i,y in enumerate((12,25,38,51)):
-    add(f'J{9+i}',f'SMA modem {i+1}','Connector_Coaxial:SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount',W-2.1,y,0,{'1':f'RF{i+1}','2':'GND'},'SMA-J-P-H-ST-EM1',ref_at=(W-6,y+3.4))
-    add(f'J{13+i}','U.FL','Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical',W-11,y,180,{'1':f'RF{i+1}','2':'GND'},'U.FL-R-SMT-1(10)',ref_at=(W-11,y-3.3),note='pigtail U.FL to MHF4 of the modem')
+    add(f'J{9+i}',f'SMA modem {i+1}','Connector_Coaxial:SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount',W-2.1,y,0,{'1':f'RF{i+1}','2':'GND'},'SMA-J-P-H-ST-EM1',dnp=True,ref_at=(W-6,y+3.4),note='only with antenna jacks on the board')
+    add(f'J{13+i}','U.FL','Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical',W-11,y,180,{'1':f'RF{i+1}','2':'GND'},'U.FL-R-SMT-1(10)',dnp=True,ref_at=(W-11,y-3.3),note='only with antenna jacks on the board')
 # --- 3.7 V, 5 A for the modem: 0.76 V x (1 + 38.3k/10k) ---
 add('U5','TPS565208','Package_TO_SOT_SMD:TSOT-23-6',83,33,0,{'1':'GND','2':'SW','3':'+5V','4':'FB','5':'EN5','6':'BST'},'TPS565208DDCR',ref_at=(80.3,30.2))
 add('L1','2.2uH','Inductor_SMD:L_Sunlord_MWSA0604S',76,33,0,{'1':'VMODEM','2':'SW'},'MWSA0604S-2R2MT',ref_at=(76,33),note='at least 7 A saturation')
@@ -113,7 +114,7 @@ for a,(c,x,y,lab) in enumerate((('UIM1',97,54.2,'SIM 1'),('SIM2',97.4,29.6,'SIM 
 S4=('VCC','RST','CLK','IO')
 for i,s in enumerate(S4): add(f'R{38+i}',('0R','0R','22R','0R')[i],R4,90.9,3.6+1.25*i,0,two('SIM2_'+s,'UIM2_'+s),note='SIM 2 at the modem')
 # --- eSIM: read by U1 by default; R30-R33 instead of R38-R41 give it to the modem in place of SIM 2 ---
-add('U2','eSIM MFF2','Package_DFN_QFN:DFN-8-1EP_6x5mm_P1.27mm_EP4x4mm',81.5,5.6,0,{'1':'GND','3':'ESIM_IO','6':'ESIM_CLK','7':'ESIM_RST','8':'ESIM_VCC'},'eUICC in MFF2 (DFN-8 6x5)',ref_at=(81.5,1.9),note='exposed pad not connected')
+add('U2','eSIM MFF2','Package_DFN_QFN:DFN-8-1EP_6x5mm_P1.27mm_EP4x4mm',81.5,5.6,0,{'1':'GND','3':'ESIM_IO','6':'ESIM_CLK','7':'ESIM_RST','8':'ESIM_VCC'},'eUICC in MFF2 (DFN-8 6x5)',dnp=True,ref_at=(81.5,1.9),note='optional; exposed pad not connected')
 for i,s in enumerate(S4):
     add(f'R{30+i}',('0R','0R','22R','0R')[i],R4,87.1,3.6+1.25*i,0,two('ESIM_'+s,'UIM2_'+s),dnp=True,note='eSIM at the modem instead of SIM 2')
     add(f'R{34+i}',('0R','0R','22R','0R')[i],R4,75.6,3.6+1.25*i,0,two(('VSIM','IO48','IO49','IO50')[i],'ESIM_'+s),note='eSIM at U1')
@@ -158,8 +159,8 @@ def text(t,x,y,h=.8,j=0,layer=pcbnew.F_SilkS):
 sh=lambda n:n.replace('IO','').replace('+','')
 for i,n in enumerate(L): text(sh(n),5.4,8.5+2.54*i,.8,1)
 for i,n in enumerate(RH): text(sh(n),63.8 if i%2==0 else 69.7,8.5+2.54*(i//2),.7,2 if i%2==0 else 1)
-text('U1 ANT',20.2,4.6); text('eSIM',75.6,2.2); text('SIM 1',97,58.2); text('SIM 2',97.4,33.6); text('LINUX HOST',104.2,1.4,.8); text('POWER 5V 3A',44.6,60.6,.8); text('5G MODEM  M.2 30x52',MX,30,1.5); text('FM150-AE',MX,33,1.2); [text(f'ANT{i+1}',W-6.2,y-2.6) for i,y in enumerate((12,25,38,51))]; text('microSD',34,56.6); text('ETHERNET',15.1,55.5); text('BOOT',56.5,1.3); text('RST',61.6,12.4)
-text('5G USB GATEWAY r0.2',36,30,1.2,0,pcbnew.B_SilkS); text('untested design',36,33,1,0,pcbnew.B_SilkS)
+text('U1 ANT',20.2,4.6); text('eSIM',75.6,2.2); text('SIM 1',97,58.2); text('SIM 2',97.4,33.6); text('LINUX HOST',104.2,1.4,.8); text('POWER 5V 3A',44.6,60.6,.8); text('LTE MODEM  M.2 30x42',MX,27,1.5); text('FM101-GL',MX,30,1.2); [text(f'ANT{i+1}',W-6.2,y-2.6) for i,y in enumerate((12,25,38,51))]; text('microSD',34,56.6); text('ETHERNET',15.1,55.5); text('BOOT',56.5,1.3); text('RST',61.6,12.4)
+text('LTE USB GATEWAY r0.3',36,30,1.2,0,pcbnew.B_SilkS); text('untested design',36,33,1,0,pcbnew.B_SilkS)
 # --- RF line: 0.35 mm over GND on layer 2 = about 50 ohm ---
 def tr(n,pts,w,l=F):
     for a,c in zip(pts,pts[1:]):
@@ -224,7 +225,7 @@ def pour(n,l,pr=0,x0=0,x1=None):
 for n,l in (('GND',G1),('GND',F),('GND',B)): pour(n,l)
 pour('3V3',P2)
 pcbnew.SaveBoard(sys.argv[1],b)
-parts+=[('M1','5G modem','x:M.2 30x52 card','Fibocom FM150-AE',False,'on the Telekom list; plugged in'),('-','spacer 2.5 mm, M3 screw and nut','x:-','',False,'holds M1'),('-','4 x pigtail U.FL to MHF4, 50 mm','x:-','',False,'M1 to J13-J16'),('-','4 x LTE/5G antenna, SMA','x:-','',False,'617-3800 MHz, 50 ohm')]
+parts+=[('M1','LTE modem','x:M.2 30x42 card','Fibocom FM101-GL-00',False,'on the Telekom list; plugged in'),('-','spacer 2.5 mm, M3 screw and nut','x:-','',False,'holds M1'),('-','2 x cable MHF4 to SMA jack, 100-150 mm','x:-','',False,'M1 to the wall of the case'),('-','2 x LTE antenna, SMA','x:-','',False,'700-2700 MHz, 50 ohm'),('-','cable U.FL to SMA jack, 100-150 mm','x:-','',False,'U1 to the wall of the case'),('-','antenna for U1, SMA','x:-','',False,'')]
 with open(HERE+'/production/bom.csv','w',newline='') as f:
     w=csv.writer(f); w.writerow(['Designator','Qty','Value','Footprint','Part','Fitted','Note']); g={}
     for r,v,fp,m,d,n in parts: g.setdefault((v,fp,m,d,n if v!='100nF' else ''),[]).append(r)
