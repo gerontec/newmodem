@@ -82,6 +82,20 @@ mod rom {
             core::mem::transmute::<usize, Write>(0x4000_5cdc)(BLOCK, 0, register, new);
         }
     }
+    /// Has the oscillator's frequency divided by 6/5, or not. Where that is
+    /// switched is known from the esp-sdr project.
+    pub fn divide(on: bool) {
+        type Read = unsafe extern "C" fn(u32, u32, u32) -> u8;
+        type Write = unsafe extern "C" fn(u32, u32, u32, u32);
+        const BLOCK: u32 = 0x65;
+        const DIVIDED: u32 = 1 << 4;
+        // SAFETY: as in `analogue`.
+        unsafe {
+            let old = core::mem::transmute::<usize, Read>(0x4000_5cd0)(BLOCK, 1, 0) as u32;
+            let new = old & !DIVIDED | if on { DIVIDED } else { 0 };
+            core::mem::transmute::<usize, Write>(0x4000_5cdc)(BLOCK, 1, 0, new);
+        }
+    }
     pub fn receive_clock(on: bool) {
         // SAFETY: the address of `rom_set_rxclk_en`.
         unsafe { core::mem::transmute::<usize, Switch>(0x4000_5f10)(on as u32) }
@@ -271,13 +285,18 @@ impl Receiver {
     /// Tunes to `mhz` and `khz`, with the transmitter off. Tells `report`
     /// before every step.
     pub fn tune(&mut self, mhz: u32, khz: i32, mut report: impl FnMut(&str)) {
+        // The oscillator does not reach the lower bands by itself.
+        let wanted = (mhz * 1_000) as i32 + khz;
+        let divide = wanted < 2_210_000;
+        let own = if divide { wanted + (wanted + 2) / 5 } else { wanted };
+        rom::divide(false);
         // SAFETY: the library is set up, and this is the only thread.
         unsafe {
             // Calibrates on a channel it knows, then goes where we want.
             report("channel");
             set_chanfreq(2_412, 0);
             report("frequency");
-            set_rf_freq_offset(0, mhz, khz);
+            set_rf_freq_offset(0, own as u32 / 1_000, own % 1_000);
             report("no tone");
             stop_tx_tone(1);
         }
@@ -288,6 +307,7 @@ impl Receiver {
         report("receiver on");
         rom::receiver(true);
         rom::receive_clock(true);
+        rom::divide(divide);
         report("gain");
         set_power(POWER.load(Ordering::Relaxed));
         self.gain(None);
