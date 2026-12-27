@@ -86,6 +86,33 @@ Receive only, or cabled in a shielded lab.
   places parts and nets, [freerouting](https://github.com/freerouting/freerouting) 2.6.0 routed it,
   `finish.py placed.kicad_pcb routing.ses s31-sim-board.kicad_pcb` fills the copper.
 
+## Simulation of the modem supply
+
+![Voltage at the modem](simulation/supply.png)
+
+`simulation/supply.py` runs the 3.7 V supply (U5) in ngspice with a load of 0.1 A, then 2.5 A. The modem allows 3.135 to 4.4 V.
+
+| Case | Modem lowest | Modem highest | U5 input lowest |
+| --- | --- | --- | --- |
+| Board as designed, 5.0 V, good cable | 3.61 V | 3.72 V | 4.43 V |
+| Only the ceramic capacitors C20, C21 | 3.40 V | 3.78 V | 4.38 V |
+| 5.0 V, long cable, old fuse | 3.47 V | 3.69 V | 4.16 V |
+| 4.75 V, long cable, old fuse | 3.26 V | 3.68 V | 3.91 V |
+| Load on and off at 5 kHz | 3.59 V | 3.73 V | 4.40 V |
+| Load step to 4 A | 3.51 V | 3.73 V | 4.32 V |
+
+The modem stays within its limits in every case. Two weak points:
+
+- **Fuse F1 gets too small when warm.** The simulated board takes 2.5 A from the 5 V input at full load. The
+  [1812L300](https://static.chipdip.ru/lib/072/DOC030072749.pdf) holds 3.0 A at 20 °C, but 2.43 A at 50 °C and 2.25 A at 60 °C.
+  In a warm case it can trip under lasting full load.
+- **The input of U5 falls below the 4.5 V** that the [datasheet](https://www.ti.com/lit/ds/symlink/tps565208.pdf) recommends.
+  It switches off at 3.6 V at most. Use a short, thick USB-C cable, at most about 0.1 ohm there and back.
+
+C20-C23 add up to 480 uF; the datasheet recommends 20 to 68 uF. The simulation stays stable, but the control loop
+of the chip is not published in detail and was modelled by assumption. Measure the load step on the first board.
+If it oscillates, remove C22 and C23. Capacitor losses, cable and copper resistance are estimates.
+
 ## Check before ordering
 
 - **M.2 socket:** key B, 4.2 mm high, TE 2199230-3. The pins follow the manuals of the sister modules
