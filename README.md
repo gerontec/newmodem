@@ -44,6 +44,7 @@ for the ESP32-S3.
 | `firmware-c6/` | The same program for the ESP32-C6, which has no floating point; `cargo build --release` in there |
 | `firmware-s31/` | The same for the ESP32-S31, band 7 only; it builds, but has not been tried on a board |
 | `firmware-c6/src/bin/client.rs`, `firmware-s31/src/bin/client.rs` | The receiving half of a phone: reads the home network from a SIM card or eSIM chip and names the cell of it to call. Does not transmit; not yet tried with a card |
+| `docs/esp32-5g.pdf` | Report: what the cell lists showed, how the broadcast is decoded, how a phone registers in theory, and the wiring of an eSIM chip |
 | `xtask/` | `cargo xtask`: builds, flashes and watches the firmware |
 | `bench/` | Times the library on the ESP32-S3 |
 | `tests/` | Tests against recordings of a live cell |
