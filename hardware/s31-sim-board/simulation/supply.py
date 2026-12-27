@@ -12,7 +12,7 @@ def poles(LC,Cre,gam,t1,t2):
     # (1+s Cre)(1+s t1)(1+s t2) + gam s t2 (1+s Cre+s^2 LC) = 0
     a=np.polymul(np.polymul([Cre,1],[t1,1]),[t2,1]); b=np.polymul([gam*t2,0],[LC,Cre,1]); return np.roots(np.polyadd(a,b))
 def zeta(p): return min((-x.real/abs(x)) for x in p)
-def net(name,ctl,esr=.025,poly=2,cer=2*14e-6,vs=5.0,rcab=.12,rptc=.025,i0=.1,i1=2.5,tstop=6e-3,extra=.4,L=2.2e-6,burst=False):
+def net(name,ctl,esr=.025,poly=2,cer=2*14e-6,vs=5.0,rcab=.12,rptc=.015,i0=.1,i1=2.5,tstop=6e-3,extra=.4,L=2.2e-6,burst=False):
     g,t1,t2=ctl; o=f'{W}/{name}.dat'
     load=f'PULSE({i0} {i1} 2.5m 2u 2u {burst if burst else "1.5m 10"})'
     bulk=f'Cb nb 0 {220e-6*poly} ic=0\nRb a nb {esr/poly}\nLb0 a a2 1n\nRb0 a2 0 1meg' if poly else ''
@@ -96,8 +96,8 @@ CASES=[('board as designed',dict(ctl=MID)),
  ('polymer capacitors 6 mohm, weak control',dict(ctl=WEAK,esr=.006)),
  ('polymer capacitors 45 mohm, weak control',dict(ctl=WEAK,esr=.045)),
  ('only the ceramic capacitors C20, C21',dict(ctl=MID,poly=0)),
- ('5.0 V, long cable, old fuse',dict(ctl=MID,rcab=.25,rptc=.05)),
- ('4.75 V, long cable, old fuse',dict(ctl=MID,vs=4.75,rcab=.25,rptc=.05)),
+ ('5.0 V, long cable, worst fuse',dict(ctl=MID,rcab=.25,rptc=.025)),
+ ('4.75 V, long cable, worst fuse',dict(ctl=MID,vs=4.75,rcab=.25,rptc=.025)),
  ('load on and off at 5 kHz, weak control',dict(ctl=WEAK,esr=.006,burst='0.1m 0.2m')),
  ('load step to 4 A',dict(ctl=MID,i1=4.0))]
 if __name__=='__main__':

@@ -94,24 +94,45 @@ Receive only, or cabled in a shielded lab.
 
 | Case | Modem lowest | Modem highest | U5 input lowest |
 | --- | --- | --- | --- |
-| Board as designed, 5.0 V, good cable | 3.61 V | 3.72 V | 4.43 V |
-| Only the ceramic capacitors C20, C21 | 3.40 V | 3.78 V | 4.38 V |
-| 5.0 V, long cable, old fuse | 3.47 V | 3.69 V | 4.16 V |
-| 4.75 V, long cable, old fuse | 3.26 V | 3.68 V | 3.91 V |
-| Load on and off at 5 kHz | 3.59 V | 3.73 V | 4.40 V |
-| Load step to 4 A | 3.51 V | 3.73 V | 4.32 V |
+| Board as designed, 5.0 V, good cable | 3.61 V | 3.72 V | 4.45 V |
+| Only the ceramic capacitors C20, C21 | 3.40 V | 3.78 V | 4.40 V |
+| 5.0 V, long cable, worst fuse | 3.53 V | 3.70 V | 4.22 V |
+| 4.75 V, long cable, worst fuse | 3.31 V | 3.68 V | 3.97 V |
+| Load on and off at 5 kHz | 3.58 V | 3.73 V | 4.42 V |
+| Load step to 4 A | 3.51 V | 3.73 V | 4.34 V |
 
-The modem stays within its limits in every case. Two weak points:
+The modem stays within its limits in every case. Two points to know:
 
-- **Fuse F1 gets too small when warm.** The simulated board takes 2.5 A from the 5 V input at full load. The
-  [1812L300](https://static.chipdip.ru/lib/072/DOC030072749.pdf) holds 3.0 A at 20 °C, but 2.43 A at 50 °C and 2.25 A at 60 °C.
-  In a warm case it can trip under lasting full load.
+- **Fuse F1** is a [1812L400/12GR](https://atta.szlcsc.com/upload/public/pdf/source/20251229/17F4AD28D83BA7679B4E0BC2F42C45F7.pdf).
+  The simulated board takes 2.5 A from the 5 V input at full load; the fuse holds 4.0 A at 25 °C, 3.16 A at 50 °C,
+  2.85 A at 60 °C and 2.38 A at 70 °C. The 3 A type planned first was too small when warm.
 - **The input of U5 falls below the 4.5 V** that the [datasheet](https://www.ti.com/lit/ds/symlink/tps565208.pdf) recommends.
   It switches off at 3.6 V at most. Use a short, thick USB-C cable, at most about 0.1 ohm there and back.
 
 C20-C23 add up to 480 uF; the datasheet recommends 20 to 68 uF. The simulation stays stable, but the control loop
 of the chip is not published in detail and was modelled by assumption. Measure the load step on the first board.
 If it oscillates, remove C22 and C23. Capacitor losses, cable and copper resistance are estimates.
+
+## Cost of the parts
+
+One board, parts only, without circuit board, assembly, shipping, customs and tax. Prices of 27 December 2026 in US dollars;
+the list with sources is `production/cost.csv`.
+
+| Group | USD |
+| --- | --- |
+| Chips, with the ESP32-S31 (8.22) | 11 |
+| Connectors; 27 of it for five Samtec SMA jacks | 36 |
+| Resistors, capacitors, coil, fuse, buttons | 4 |
+| **Parts on the board** | **51** |
+| 5G module FM150-AE, used | 139 |
+| Antennas, cables, screws (estimate) | 26 |
+| eSIM chip, optional | 23 |
+| **All together** | **about 240** |
+
+- The 5G module decides the price: [139](https://www.ebay.com/itm/306428232046) to [200](https://www.ebay.co.uk/itm/326162517718)
+  used, [178](https://shop.richardsonrfpd.com/Products/Product/FM150-AE) at a distributor without stock.
+- Generic SMA jacks cost about 0.41 each instead of 5.41 and save 25. Compare their pads with the footprint first.
+- LCSC prices are for small quantities, but many small parts are only sold in packs of 10 to 100.
 
 ## Check before ordering
 

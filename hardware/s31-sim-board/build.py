@@ -119,7 +119,7 @@ for i,s in enumerate(S4):
     add(f'R{34+i}',('0R','0R','22R','0R')[i],R4,75.6,3.6+1.25*i,0,two(('VSIM','IO48','IO49','IO50')[i],'ESIM_'+s),note='eSIM at U1')
 add('C6','100nF',C4,83.2,9.6,0,two('ESIM_VCC','GND')); add('C7','1uF',C4,80.8,9.6,0,two('ESIM_VCC','GND')); add('R5','10k',R4,78.2,9.6,0,two('ESIM_IO','ESIM_VCC'))
 add('C16','1uF',C4,12.6,23.2,0,two('VSIM','GND'))
-add('F1','3A','Fuse:Fuse_1812_4532Metric',62.8,57.4,180,two('+5V','VBUS'),'1812L300/6 or similar',ref_at=(62.8,54.8),note='resettable fuse, 3 A hold')
+add('F1','4A','Fuse:Fuse_1812_4532Metric',62.8,57.4,180,two('+5V','VBUS'),'1812L400/12GR',ref_at=(62.8,54.8),note='resettable fuse, holds 4 A at 25 C, 3.16 A at 50 C')
 # --- USB-C to the Linux host: carries the modem's USB 2.0 only; the board takes no power from it ---
 add('J18','USB-C modem','Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12',97.4,3.35,180,{**{k:'GND' for k in ('A1','A12','B1','B12','SH')},**{k:'VHOST' for k in ('A4','A9','B4','B9')},'A5':'CC3','B5':'CC4','A6':'MDM_DP','B6':'MDM_DP','A7':'MDM_DN','B7':'MDM_DN'},'TYPE-C-31-M-12',ref_at=(97.4,3))
 add('D6','USBLC6-2SC6','Package_TO_SOT_SMD:SOT-23-6',98.4,12.2,0,{'1':'MDM_DN','6':'MDM_DN','2':'GND','3':'MDM_DP','4':'MDM_DP','5':'VHOST'},'USBLC6-2SC6',ref_at=(101.6,12.2))

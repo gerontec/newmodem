@@ -1506,7 +1506,7 @@
 				)
 			)
 		)
-		(property "Value" "3A"
+		(property "Value" "4A"
 			(at 0 2.65 180)
 			(layer "F.Fab")
 			(uuid "93a12e87-4d43-41ea-9e43-58e09d744356")
