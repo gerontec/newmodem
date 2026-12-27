@@ -45,13 +45,16 @@ const PATIENCE: u64 = 32_000_000;
 /// The same for text, which may go unread: 0.1 s.
 const PATIENCE_TEXT: u64 = 1_600_000;
 
+/// Whether text also goes to the first serial port, and orders come from there:
+/// always on the ESP32-C6 and S31, on the ESP32-S3 when built with
+/// `NEWMODEM_SERIAL=1`, for boards whose USB socket is there.
+const WITH_SERIAL: bool = cfg!(target_arch = "riscv32") || option_env!("NEWMODEM_SERIAL").is_some();
+
 /// The registers of the first serial port.
-#[cfg(target_arch = "riscv32")]
 const SERIAL: usize = if cfg!(target_feature = "f") { 0x2038_a000 } else { 0x6000_0000 };
 
 /// Writes text to the first serial port as well, at the 115200 baud that the
-/// ROM leaves it at: many boards of the ESP32-C6 have their USB socket there.
-#[cfg(target_arch = "riscv32")]
+/// ROM leaves it at: many boards have their USB socket there.
 fn to_serial(text: &str) {
     const FIFO: usize = SERIAL;
     const STATE: usize = FIFO + 0x1c;
@@ -76,8 +79,7 @@ pub struct Silence;
 impl Usb {
     /// The next byte, if there is one.
     pub fn poll(&mut self) -> Option<u8> {
-        #[cfg(target_arch = "riscv32")]
-        if peek(SERIAL + 0x1c) & 0xff != 0 {
+        if WITH_SERIAL && peek(SERIAL + 0x1c) & 0xff != 0 {
             return Some(peek(SERIAL) as u8);
         }
         (peek(STATE) & WAITING != 0).then(|| peek(FIFO) as u8)
@@ -122,8 +124,9 @@ impl Line for Usb {
 
 impl fmt::Write for Usb {
     fn write_str(&mut self, s: &str) -> fmt::Result {
-        #[cfg(target_arch = "riscv32")]
-        to_serial(s);
+        if WITH_SERIAL {
+            to_serial(s);
+        }
         // It does not matter if nobody is listening. Once nobody has, as on
         // a battery, nothing waits for anybody again until there is room.
         static GONE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);

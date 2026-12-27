@@ -114,6 +114,7 @@ pub fn run(
     loop {
         let start = clock();
         let _ = write!(Usb, "\r\nscan: receive only, {SECONDS} s, crystal {XTAL_PPB} ppb\r\n");
+        scan.levels();
         scan.entries = [None; 32];
         (scan.looks, scan.unclear) = (0, 0);
         let end = start + SECONDS as u64 * TICKS;
@@ -158,6 +159,57 @@ pub fn run(
 }
 
 impl Scan {
+    /// Tells how much comes in: around three channels of 2.4 GHz Wi-Fi, to see
+    /// that the receiver works, at a quiet place, and in all bands.
+    fn levels(&mut self) {
+        for (name, at) in [("Wi-Fi", 24_120), ("Wi-Fi", 24_370), ("Wi-Fi", 24_620), ("quiet", 28_200)] {
+            self.level(name, at);
+        }
+        for band in self.bands {
+            let mut middle = band.0 + REACH as u32;
+            while middle < band.1 + REACH as u32 {
+                let name = match band.3 {
+                    1 => "band 1",
+                    3 => "band 3",
+                    7 => "band 7",
+                    _ => "band",
+                };
+                self.level(name, middle);
+                middle += HOP;
+            }
+        }
+    }
+
+    /// Mean and highest power of 40 recordings of 0.5 ms, 7 ms apart.
+    fn level(&mut self, name: &str, at: u32) {
+        self.tune(at);
+        let (mut sum, mut most, mut count) = (0.0, 0.0f32, 0);
+        let from = clock() + 1_600;
+        for i in 0..40 {
+            let Ok((_, words)) = self.receiver.record(from + i * 112_000, LOOK) else { continue };
+            // Both halves of a sample are whole numbers of 10 bits.
+            let half = |w: u32, up: u32| (w << up) as i32 >> 22;
+            let (mut i, mut q, mut power) = (0i32, 0i32, 0u64);
+            for &w in words {
+                let (a, b) = (half(w, 22), half(w, 12));
+                (i, q, power) = (i + a, q + b, power + (a * a + b * b) as u64);
+            }
+            let n = words.len() as f32;
+            let (i, q) = (i as f32 / n, q as f32 / n);
+            // Without the constant part, which is the converter's own.
+            let power = (power as f32 / n - i * i - q * q) / (512.0 * 512.0);
+            (sum, most, count) = (sum + power, most.max(power), count + 1);
+        }
+        let _ = write!(
+            Usb,
+            "level: {name} {}.{} MHz: mean {:.1} dBFS, highest {:.1}\r\n",
+            at / 10,
+            at % 10,
+            decibels(sum / count.max(1) as f32),
+            decibels(most)
+        );
+    }
+
     /// Looks at all channels around one tuning for a whole period of the
     /// signal, or `quick`ly at the usual ones only. Returns `false` once time is
     /// up or a byte came.
