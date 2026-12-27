@@ -45,11 +45,15 @@ const PATIENCE: u64 = 32_000_000;
 /// The same for text, which may go unread: 0.1 s.
 const PATIENCE_TEXT: u64 = 1_600_000;
 
+/// The registers of the first serial port.
+#[cfg(target_arch = "riscv32")]
+const SERIAL: usize = if cfg!(target_feature = "f") { 0x2038_a000 } else { 0x6000_0000 };
+
 /// Writes text to the first serial port as well, at the 115200 baud that the
 /// ROM leaves it at: many boards of the ESP32-C6 have their USB socket there.
 #[cfg(target_arch = "riscv32")]
 fn to_serial(text: &str) {
-    const FIFO: usize = if cfg!(target_feature = "f") { 0x2038_a000 } else { 0x6000_0000 };
+    const FIFO: usize = SERIAL;
     const STATE: usize = FIFO + 0x1c;
     let start = clock();
     for byte in text.bytes() {
@@ -72,6 +76,10 @@ pub struct Silence;
 impl Usb {
     /// The next byte, if there is one.
     pub fn poll(&mut self) -> Option<u8> {
+        #[cfg(target_arch = "riscv32")]
+        if peek(SERIAL + 0x1c) & 0xff != 0 {
+            return Some(peek(SERIAL) as u8);
+        }
         (peek(STATE) & WAITING != 0).then(|| peek(FIFO) as u8)
     }
 

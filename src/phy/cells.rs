@@ -335,7 +335,9 @@ impl Finder {
         };
         let power = |x: &Whole| {
             let (a, b) = (x.0 >> 12, x.1 >> 12);
-            a as i64 as u64 * a as i64 as u64 + b as i64 as u64 * b as i64 as u64
+            // Squares come out right without a sign, too.
+            let square = |x: i32| (x as i64 as u64).wrapping_mul(x as i64 as u64);
+            square(a) + square(b)
         };
         work.fill(Whole::ZERO);
         for i in -side..=side {

@@ -65,6 +65,7 @@ extern "C" fn run() -> ! {
         radio::Receiver::new(|s| {
             let _ = write!(usb::Usb, "cells: {s}\r\n");
         }),
+        None,
     )
 }
 

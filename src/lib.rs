@@ -9,6 +9,7 @@
 //! - [`stack`] holds the protocols: MAC, RLC, PDCP, RRC and NAS.
 //! - [`phy`] holds the waveforms and codes. Each channel can be used alone.
 //! - [`crypto`] holds what the protocols need of it.
+//! - [`card`] talks to a SIM card or an eSIM chip.
 //!
 //! What works, and what does not, is in `ARE_WE_5G_YET.md`. In short: one
 //! known 5 MHz cell at 15 kHz spacing, one antenna, QPSK. Samples are 16-bit
@@ -22,6 +23,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod card;
 pub mod crypto;
 pub mod phone;
 pub mod phy;

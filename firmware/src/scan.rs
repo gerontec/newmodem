@@ -4,7 +4,7 @@
 use core::fmt::Write;
 
 use nrwave::phy::cells::{BEFORE, Finder, Found, Hit, Kind, LOOK, LOOK_STEP, Mib, WANTED, decibels};
-use nrwave::phy::sib1::{self, Networks, Sib1, Step};
+use nrwave::phy::sib1::{self, Network, Networks, Sib1, Step};
 
 use crate::radio::{Receiver, clock};
 use crate::usb::Usb;
@@ -87,10 +87,19 @@ struct Scan {
     quick: (usize, u32),
     /// Primary signals that did not turn out to be a cell.
     unclear: u32,
+    /// The network to look for, from a SIM card.
+    home: Option<Network>,
 }
 
-/// Looks for cells in `bands` and writes a list of them, over and over.
-pub fn run(bands: &'static [Band], finder: &'static mut Finder, sib: &'static mut Sib1, receiver: Receiver) -> ! {
+/// Looks for cells in `bands` and writes a list of them, over and over. Tells
+/// which of them a phone with a SIM card of the network `home` would choose.
+pub fn run(
+    bands: &'static [Band],
+    finder: &'static mut Finder,
+    sib: &'static mut Sib1,
+    receiver: Receiver,
+    home: Option<Network>,
+) -> ! {
     let mut scan = Scan {
         bands,
         finder,
@@ -100,6 +109,7 @@ pub fn run(bands: &'static [Band], finder: &'static mut Finder, sib: &'static mu
         looks: 0,
         quick: (0, bands[0].0 + REACH as u32),
         unclear: 0,
+        home,
     };
     loop {
         let start = clock();
@@ -461,6 +471,21 @@ impl Scan {
             // A slow crystal has cells show up too high.
             let ppb = XTAL_PPB - (sum / count as f32) as i32;
             let _ = write!(Usb, "crystal: {ppb} ppb by these cells (built with {XTAL_PPB})\r\n");
+        }
+        if let Some(home) = self.home {
+            // The list starts with the strongest.
+            let ours = |e: &&Entry| e.networks.is_some_and(|n| n.iter().any(|&n| n == home));
+            let _ = write!(Usb, "client: network {} [{home}]: ", home.name().unwrap_or("unknown"));
+            let _ = match self.entries.iter().flatten().filter(|e| !image(e)).find(ours) {
+                Some(e) => write!(
+                    Usb,
+                    "PCI {} at {}.{} MHz is the cell to call. Stops here: receive only\r\n",
+                    e.found.pci,
+                    e.at / 10,
+                    e.at % 10
+                ),
+                None => write!(Usb, "no cell of it heard\r\n"),
+            };
         }
         let _ = write!(Usb, "END\r\n");
     }

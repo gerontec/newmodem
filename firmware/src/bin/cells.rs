@@ -55,7 +55,7 @@ fn work() {
     static mut SIB: Sib1 = Sib1::new();
     // SAFETY: only named here, and this runs once.
     let (finder, sib) = unsafe { (&mut *addr_of_mut!(FINDER), &mut *addr_of_mut!(SIB)) };
-    scan::run(BANDS, finder, sib, radio::Receiver::new(|_| ()))
+    scan::run(BANDS, finder, sib, radio::Receiver::new(|_| ()), None)
 }
 
 #[panic_handler]

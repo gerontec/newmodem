@@ -26,6 +26,7 @@ facts about the hardware were learnt from them. See
 | `stack` | MAC, RLC, PDCP, RRC, NAS |
 | `phy` | Waveforms and codes, each usable alone |
 | `crypto` | AES, SHA-256, MILENAGE |
+| `card` | A SIM card or eSIM chip over its contacts (ISO 7816, T=0) |
 | `radio` | What a radio has to do to be used here |
 | `remote` | A radio at the other end of a serial line |
 | `zmq` | A simulated radio that speaks to OCUDU (feature `zmq`) |
@@ -42,6 +43,7 @@ for the ESP32-S3.
 | `firmware/src/bin/cells.rs` | A receive-only program that lists the LTE and 5G cells around and the operators of the LTE ones, much as `iwlist scan` does for Wi-Fi |
 | `firmware-c6/` | The same program for the ESP32-C6, which has no floating point; `cargo build --release` in there |
 | `firmware-s31/` | The same for the ESP32-S31, band 7 only; it builds, but has not been tried on a board |
+| `firmware-c6/src/bin/client.rs`, `firmware-s31/src/bin/client.rs` | The receiving half of a phone: reads the home network from a SIM card or eSIM chip and names the cell of it to call. Does not transmit; not yet tried with a card |
 | `xtask/` | `cargo xtask`: builds, flashes and watches the firmware |
 | `bench/` | Times the library on the ESP32-S3 |
 | `tests/` | Tests against recordings of a live cell |
