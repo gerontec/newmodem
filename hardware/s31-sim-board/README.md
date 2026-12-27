@@ -1,23 +1,67 @@
-# ESP32-S31 SIM board, r0.1
+# 5G USB gateway board, r0.2
 
-A board for the `client` program: ESP32-S31 with an eSIM chip, a nano-SIM holder,
-a microSD slot and a connector for an LTE/5G antenna. 72 x 62 mm, 4 layers.
+A low-cost 5G data gateway: a certified 5G module in an M.2 slot, two nano-SIM holders and
+an ESP32-S31 with Ethernet. The modem connects by USB to a Linux host, for example a router with
+OpenWrt. 150 x 62 mm, 4 layers.
 
 **Designed, never built.** The KiCad design check reports no errors, but nobody has
 tested the circuit. There is no schematic; the connections are in `pinout.csv`.
 
 ![Top side](board.png)
 
-| Part | ESP32-S31 |
+| Part | Connection |
 | --- | --- |
-| eSIM, MFF2 (U2) | RST IO18, CLK IO19, I/O IO17, as in `firmware-s31/src/bin/client.rs` |
-| nano SIM (J3) | RST IO14, CLK IO15, I/O IO13, detect IO16 |
+| 5G module (J8, M.2 key B, 30 x 52 mm) | Fibocom FM150-AE, version -1X or -21 for Europe. Not the -0X (China) |
+| USB-C "LINUX HOST" (J18) | USB 2.0 of the modem. The board takes no power from it |
+| USB-C "POWER 5V 3A" (J5) | Supplies the whole board; also flashes the ESP32-S31 (D- IO33, D+ IO34) |
+| SIM 1 (J3), SIM 2 (J17) | The two SIM ports of the modem, for example Telekom and Vodafone |
+| eSIM, MFF2 (U2) | ESP32-S31: RST IO48, CLK IO49, I/O IO50. With R30-R33 instead of R34-R41 it replaces SIM 2 |
+| Modem antennas ANT1-ANT4 (J9-J12, SMA) | U.FL J13-J16, then short cables to the module |
+| Ethernet 10/100 (J20) | LAN8720A (U8) at the ESP32-S31: TXD0 IO8, TXD1 IO9, TXEN IO12, clock in IO13, CRS_DV IO15, RXD1 IO18, RXD0 IO19, MDC IO10, MDIO IO11, address 0 |
+| Modem control | ESP32-S31: power IO45 (low = off), radio IO46 (low = off), reset IO47 (high = reset). On by default |
 | microSD (J4) | D0-D3 IO20-IO23, CLK IO24, CMD IO25, detect IO35 |
-| USB-C (J5) | D- IO33, D+ IO34 (USB Serial/JTAG) |
-| LED (D3) | IO40 |
-| Antenna (J1, SMA) | J2 (U.FL), then a short U.FL cable to the module |
+| Antenna of the ESP32-S31 (J1, SMA) | J2 (U.FL), then a short cable to the module |
 
-Both SIMs run on their own 3.0 V regulator (U4), because class B cards take 3.30 V at most.
+## What to know first
+
+- **The two SIMs are not used at the same time.** The modem supports dual SIM, single standby:
+  it switches between them, for example when one network fails. It does not add their speeds.
+- **The Ethernet port belongs to the ESP32-S31, not to the modem.** The internet connection goes
+  over USB to the Linux host, which passes it on by its own network ports.
+- **USB 2.0 is the limit**, 480 Mbit/s minus overhead. The module could do more over USB 3.1 or PCIe.
+- **OpenWrt does not run on the ESP32-S31.** It needs a processor that runs Linux.
+- The `client` program uses IO17-IO19 for the eSIM. Change them to the pins above for this board.
+
+## Linux and OpenWrt
+
+The drivers `option` and `qmi_wwan` in Linux know the USB ID 2cb7:0104, which users report for the FM150
+in mode 17 (`AT+GTUSBMODE=17`). Not tried with this board.
+
+    # OpenWrt 25.12
+    apk add kmod-usb-net-qmi-wwan kmod-usb-serial-option uqmi luci-proto-qmi
+    uci set network.wwan=interface
+    uci set network.wwan.proto='qmi'
+    uci set network.wwan.device='/dev/cdc-wdm0'
+    uci set network.wwan.apn='internet.telekom'    # Vodafone: web.vodafone.de
+    uci add_list firewall.@zone[1].network='wwan'
+    uci commit; service network restart
+
+`AT+GTDUALSIM=0` selects SIM 1 and `AT+GTDUALSIM=1` SIM 2. This syntax is from the manual of the
+FM350; the FM150-AE answers the query with the same values. Expect the modem to restart.
+
+## Approval of the 5G module
+
+- [Certified modules of Deutsche Telekom](https://hardware.iot.telekom.com/en/device/module/?telekom=true):
+  lists FM150-AE and FM150-AE-21 (read on 27 December 2026).
+- [Datasheet FM150-AE](https://hardware.iot.telekom.com/attachment/device_attachments/FIBOCOM%20FM150-AE%20Datasheet_V3.0.pdf)
+  and [FM150-AE-21](https://hardware.iot.telekom.com/attachment/device_attachments/datasheet_re-fm5g150ae210_1.pdf).
+- Vodafone: no proof found for the FM150-AE. The datasheet of the -21 names Vodafone (VDF) as planned
+  or in progress. Ask Vodafone or Fibocom.
+- The certificates cover the module. Whoever sells the finished board still has to assess it
+  under the Radio Equipment Directive 2014/53/EU.
+
+The radio of the ESP32-S31 itself has no filters for mobile bands and is not approved for them.
+Receive only, or cabled in a shielded lab.
 
 ## Files
 
@@ -30,15 +74,16 @@ Both SIMs run on their own 3.0 V regulator (U4), because class B cards take 3.30
 
 ## Check before ordering
 
-- Order code of the module: it must be the 3U version, with the antenna connector.
+- **M.2 socket:** key B, 4.2 mm high, TE 2199230-3. The pins follow the manuals of the sister modules
+  FM150-NA and FM350-GL; compare them with the manual of the version you buy.
+- **Module variant:** used modules are often sold as "FM150-AE" without the suffix.
+- **Power:** the manual gives up to 2.5 A at the modem. Use a supply with 5 V and 3 A; a USB port of a PC is not enough.
+- Order code of the ESP32-S31 module: it must be the 3U version, with the antenna connector.
 - Pin numbers and pad size of the eSIM chip you buy, against its datasheet.
 - Rotations in `cpl.csv`: assembly houses count them differently.
-- The antenna line is 0.35 mm wide, for about 50 ohm over 0.21 mm of FR-4. It was not
-  simulated; adjust it to the stackup of the manufacturer.
-- The nano-SIM holder is hinged, not a push-in tray.
-
-The radio has no filters for mobile bands and is not approved for them. Receive only,
-or cabled in a shielded lab.
+- Impedances were calculated for 0.21 mm of FR-4, not simulated: antenna lines 0.35 mm (50 ohm),
+  modem USB pair 0.25 mm with 0.2 mm gap (90 ohm). The autorouter drew the short Ethernet pairs without impedance control.
+- The nano-SIM holders are hinged, not push-in trays. Card detection is not connected.
 
 ## License
 

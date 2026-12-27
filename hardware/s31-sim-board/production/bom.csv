@@ -1,29 +1,66 @@
 Designator,Qty,Value,Footprint,Part,Fitted,Note
 U1,1,ESP32-S31-WROOM-3U-N16R16V,ESP32-S31-WROOM-3U,ESP32-S31-WROOM-3U-N16R16V,yes,U.FL antenna version; check order code
-"C1,C12,C13",3,22uF,C_0805_2012Metric,,yes,10 V X5R
-"C2,C6,C8,C10,C14",5,100nF,C_0402_1005Metric,,yes,
-"R1,R2,R3,R5,R7,R9,R10,R11,R12,R13,R14,R15",12,10k,R_0402_1005Metric,,yes,
-"C3,C7,C15,C16,C9",5,1uF,C_0402_1005Metric,,yes,
-J1,1,SMA 5G/LTE antenna,SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount,SMA-J-P-H-ST-EM1,yes,
+"C1,C12,C13,C20,C21",5,22uF,C_0805_2012Metric,,yes,10 V X5R
+"C2,C10,C14,C19,C8,C24,C6,C43,C44,C45,C47",11,100nF,C_0402_1005Metric,,yes,
+"R1,R2,R3,R10,R11,R12,R13,R14,R15,R25,R26,R7,R8,R5,R56",15,10k,R_0402_1005Metric,,yes,
+"C3,C15,C9,C25,C7,C16,C41,C42",8,1uF,C_0402_1005Metric,,yes,
+J1,1,SMA for U1,SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount,SMA-J-P-H-ST-EM1,yes,
 "C4,C5",2,DNP,C_0402_1005Metric,,no,matching
 R4,1,0R,R_0402_1005Metric,,yes,"matching, series"
 J2,1,U.FL,U.FL_Hirose_U.FL-R-SMT-1_Vertical,U.FL-R-SMT-1(10),yes,"pigtail U.FL-U.FL, 30-50 mm, to U1"
-U2,1,eSIM MFF2,DFN-8-1EP_6x5mm_P1.27mm_EP4x4mm,eUICC in MFF2 (DFN-8 6x5),yes,exposed pad not connected
-"R6,R8",2,22R,R_0402_1005Metric,,yes,
-U4,1,XC6206P302MR,SOT-23,XC6206P302MR-G,yes,3.0 V for both SIMs
-J3,1,nano SIM,nanoSIM_Hinged_CUI_NSIM-2-C,NSIM-2-C,yes,
-D1,1,SMF05C,SOT-363_SC-70-6,SMF05C,yes,
+U4,1,XC6206P302MR,SOT-23,XC6206P302MR-G,yes,3.0 V for the eSIM
 J4,1,microSD,microSD_HC_Hirose_DM3AT-SF-PEJM5,DM3AT-SF-PEJM5,yes,
 C11,1,10uF,C_0805_2012Metric,,yes,10 V X5R
 J5,1,USB-C,USB_C_Receptacle_HRO_TYPE-C-31-M-12,TYPE-C-31-M-12,yes,
-D2,1,USBLC6-2SC6,SOT-23-6,USBLC6-2SC6,yes,
-"R16,R17",2,5.1k,R_0402_1005Metric,,yes,
+"D2,D6",2,USBLC6-2SC6,SOT-23-6,USBLC6-2SC6,yes,
+"R16,R17,R47,R48",4,5.1k,R_0402_1005Metric,,yes,
 "R18,R19",2,0R,R_0402_1005Metric,,yes,
-F1,1,1A,Fuse_1206_3216Metric,nSMD100 or similar,yes,"resettable fuse, 1 A hold"
 U3,1,AMS1117-3.3,SOT-223-3_TabPin2,AMS1117-3.3,yes,
+J8,1,"M.2 key B, 4.2 mm",TE_M.2_B_2x38-1MP_P0.5mm,TE 2199230-3,yes,check key and height before ordering
+J9,1,SMA modem 1,SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount,SMA-J-P-H-ST-EM1,yes,
+"J13,J14,J15,J16",4,U.FL,U.FL_Hirose_U.FL-R-SMT-1_Vertical,U.FL-R-SMT-1(10),yes,pigtail U.FL to MHF4 of the modem
+J10,1,SMA modem 2,SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount,SMA-J-P-H-ST-EM1,yes,
+J11,1,SMA modem 3,SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount,SMA-J-P-H-ST-EM1,yes,
+J12,1,SMA modem 4,SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount,SMA-J-P-H-ST-EM1,yes,
+U5,1,TPS565208,TSOT-23-6,TPS565208DDCR,yes,
+L1,1,2.2uH,L_Sunlord_MWSA0604S,MWSA0604S-2R2MT,yes,at least 7 A saturation
+"C17,C18",2,10uF,C_0805_2012Metric,,yes,16 V X5R
+"C22,C23",2,220uF,CP_EIA-7343-31_Kemet-D,"polymer, 6.3 V, low ESR",yes,
+R21,1,38.3k 1%,R_0402_1005Metric,,yes,
+R22,1,10k 1%,R_0402_1005Metric,,yes,
+"R23,R27",2,100k,R_0402_1005Metric,,yes,
+"R24,R64,R65",3,330R,R_0402_1005Metric,,yes,
+D4,1,blue,LED_0603_1608Metric,0603 blue,yes,
+Q1,1,BSS138,SOT-23,BSS138,yes,
+J3,1,SIM 1,nanoSIM_Hinged_CUI_NSIM-2-C,NSIM-2-C,yes,
+"D1,D5",2,SMF05C,SOT-363_SC-70-6,SMF05C,yes,
+J17,1,SIM 2,nanoSIM_Hinged_CUI_NSIM-2-C,NSIM-2-C,yes,
+"R38,R39,R41",3,0R,R_0402_1005Metric,,yes,SIM 2 at the modem
+R40,1,22R,R_0402_1005Metric,,yes,SIM 2 at the modem
+U2,1,eSIM MFF2,DFN-8-1EP_6x5mm_P1.27mm_EP4x4mm,eUICC in MFF2 (DFN-8 6x5),yes,exposed pad not connected
+"R30,R31,R33",3,0R,R_0402_1005Metric,,no,eSIM at the modem instead of SIM 2
+"R34,R35,R37",3,0R,R_0402_1005Metric,,yes,eSIM at U1
+R32,1,22R,R_0402_1005Metric,,no,eSIM at the modem instead of SIM 2
+R36,1,22R,R_0402_1005Metric,,yes,eSIM at U1
+F1,1,3A,Fuse_1812_4532Metric,1812L300/6 or similar,yes,"resettable fuse, 3 A hold"
+J18,1,USB-C modem,USB_C_Receptacle_HRO_TYPE-C-31-M-12,TYPE-C-31-M-12,yes,
+U8,1,LAN8720A,HVQFN-24-1EP_4x4mm_P0.5mm_EP2.5x2.5mm,LAN8720A-CP-TR,yes,address 0; gives the 50 MHz clock to U1
+Y1,1,25MHz,Crystal_SMD_3225-4Pin_3.2x2.5mm,"25 MHz, CL 10 pF, 3225",yes,
+"C39,C40",2,15pF,C_0402_1005Metric,,yes,adjust to the crystal
+R55,1,33R,R_0402_1005Metric,,yes,
+R57,1,1.5k,R_0402_1005Metric,,yes,
+R58,1,12.1k 1%,R_0402_1005Metric,,yes,
+R59,1,10k,R_0402_1005Metric,,yes,selects the clock output
+C46,1,10uF,C_0805_2012Metric,,yes,
+"R60,R61,R62,R63",4,49.9R 1%,R_0402_1005Metric,,yes,
+J20,1,RJ45 100M,RJ45_Hanrun_HR911105A_Horizontal,HR911105A,yes,
 SW1,1,BOOT,Panasonic_EVQPUJ_EVQPUA,EVQPUJ02K,yes,
 SW2,1,RESET,Panasonic_EVQPUJ_EVQPUA,EVQPUJ02K,yes,
 D3,1,green,LED_0603_1608Metric,0603 green,yes,
 R20,1,1k,R_0402_1005Metric,,yes,
-J6,1,1x17,PinHeader_1x17_P2.54mm_Vertical,2.54 mm header,yes,
+J6,1,1x14,PinHeader_1x14_P2.54mm_Vertical,2.54 mm header,yes,
 J7,1,2x13,PinHeader_2x13_P2.54mm_Vertical,2.54 mm header,yes,
+M1,1,5G modem,M.2 30x52 card,Fibocom FM150-AE,yes,on the Telekom list; plugged in
+-,1,"spacer 2.5 mm, M3 screw and nut",-,,yes,holds M1
+-,1,"4 x pigtail U.FL to MHF4, 50 mm",-,,yes,M1 to J13-J16
+-,1,"4 x LTE/5G antenna, SMA",-,,yes,"617-3800 MHz, 50 ohm"
