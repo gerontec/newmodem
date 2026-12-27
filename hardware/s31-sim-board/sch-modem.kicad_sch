@@ -1,0 +1,899 @@
+(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "380b289a-a0a7-532e-bdf5-a76cc24feff1") (paper "A3") (title_block (title "5G USB gateway: 5G modem and USB to the Linux host") (date "2026-12-27") (rev "r0.2") (company "github.com/gerontec/newmodem") (comment 1 "Designed, not built. MIT OR Apache-2.0"))
+(lib_symbols
+(symbol "Device:LED"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 1.016)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "D"
+			(at 0 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "LED"
+			(at 0 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Light emitting diode"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sim.Pins" "1=K 2=A"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "LED diode"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "LED* LED_SMD:* LED_THT:*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "LED_0_1"
+			(polyline
+				(pts
+					(xy -3.048 -0.762) (xy -4.572 -2.286) (xy -3.81 -2.286) (xy -4.572 -2.286) (xy -4.572 -1.524)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.778 -0.762) (xy -3.302 -2.286) (xy -2.54 -2.286) (xy -3.302 -2.286) (xy -3.302 -1.524)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.27 0) (xy 1.27 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -1.27 -1.27) (xy -1.27 1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 1.27 -1.27) (xy 1.27 1.27) (xy -1.27 0) (xy 1.27 -1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "LED_1_1"
+			(pin passive line
+				(at -3.81 0 0)
+				(length 2.54)
+				(name "K"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 3.81 0 180)
+				(length 2.54)
+				(name "A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Device:R"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "R"
+			(at 2.032 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "R"
+			(at 0 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at -1.778 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "R res resistor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "R_*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "R_0_1"
+			(rectangle
+				(start -1.016 -2.54)
+				(end 1.016 2.54)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "R_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Transistor_FET:Q_NMOS_GSD"
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "Q"
+			(at 5.08 1.905 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "Q_NMOS_GSD"
+			(at 5.08 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 5.08 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "N-MOSFET transistor, gate/source/drain"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "transistor NMOS N-MOS N-MOSFET"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "Q_NMOS_GSD_0_1"
+			(polyline
+				(pts
+					(xy 0.254 1.905) (xy 0.254 -1.905)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.254 0) (xy -2.54 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 2.286) (xy 0.762 1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 0.508) (xy 0.762 -0.508)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 -1.27) (xy 0.762 -2.286)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 -1.778) (xy 3.302 -1.778) (xy 3.302 1.778) (xy 0.762 1.778)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 1.016 0) (xy 2.032 0.381) (xy 2.032 -0.381) (xy 1.016 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(circle
+				(center 1.651 0)
+				(radius 2.794)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.54 2.54) (xy 2.54 1.778)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(circle
+				(center 2.54 1.778)
+				(radius 0.254)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(circle
+				(center 2.54 -1.778)
+				(radius 0.254)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.54 -2.54) (xy 2.54 0) (xy 0.762 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.921 0.381) (xy 3.683 0.381)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 3.302 0.381) (xy 2.921 -0.254) (xy 3.683 -0.254) (xy 3.302 0.381)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "Q_NMOS_GSD_1_1"
+			(pin input line
+				(at -5.08 0 0)
+				(length 2.54)
+				(name "G"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 2.54 -5.08 90)
+				(length 2.54)
+				(name "S"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 2.54 5.08 270)
+				(length 2.54)
+				(name "D"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "gateway:Coax_SMA" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes) (property "Reference" "U" (at -7.62 5.08 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "Coax_SMA" (at -7.62 -5.08 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Description" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (symbol "Coax_SMA_0_1" (rectangle (start -7.62 3.81) (end 7.62 -3.81) (stroke (width 0.254) (type default)) (fill (type background)))) (symbol "Coax_SMA_1_1" (pin passive line (at 10.16 1.27 180) (length 2.54) (name "signal" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 10.16 -1.27 180) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))))
+(symbol "gateway:Coax_U.FL" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes) (property "Reference" "U" (at -7.62 5.08 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "Coax_U.FL" (at -7.62 -5.08 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Description" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (symbol "Coax_U.FL_0_1" (rectangle (start -7.62 3.81) (end 7.62 -3.81) (stroke (width 0.254) (type default)) (fill (type background)))) (symbol "Coax_U.FL_1_1" (pin passive line (at 10.16 1.27 180) (length 2.54) (name "signal" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 10.16 -1.27 180) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))))
+(symbol "gateway:M.2_key_B" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes) (property "Reference" "U" (at -29.21 50.8 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "M.2_key_B" (at -29.21 -50.8 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Description" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (symbol "M.2_key_B_0_1" (rectangle (start -29.21 49.53) (end 29.21 -49.53) (stroke (width 0.254) (type default)) (fill (type background)))) (symbol "M.2_key_B_1_1" (pin passive line (at -31.75 46.99 0) (length 2.54) (name "+3.3V (3.1-4.4 V)" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 46.99 0) (length 2.54) (hide yes) (name "+3.3V (3.1-4.4 V)" (effects (font (size 1.27 1.27)))) (number "4" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 46.99 0) (length 2.54) (hide yes) (name "+3.3V (3.1-4.4 V)" (effects (font (size 1.27 1.27)))) (number "70" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 46.99 0) (length 2.54) (hide yes) (name "+3.3V (3.1-4.4 V)" (effects (font (size 1.27 1.27)))) (number "72" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 46.99 0) (length 2.54) (hide yes) (name "+3.3V (3.1-4.4 V)" (effects (font (size 1.27 1.27)))) (number "74" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 41.91 0) (length 2.54) (name "USB D+" (effects (font (size 1.27 1.27)))) (number "7" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 39.37 0) (length 2.54) (name "USB D-" (effects (font (size 1.27 1.27)))) (number "9" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 34.29 0) (length 2.54) (name "FULL_CARD_POWER_OFF#" (effects (font (size 1.27 1.27)))) (number "6" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 31.75 0) (length 2.54) (name "W_DISABLE1#" (effects (font (size 1.27 1.27)))) (number "8" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 29.21 0) (length 2.54) (name "RESET#" (effects (font (size 1.27 1.27)))) (number "67" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 26.67 0) (length 2.54) (name "LED1#" (effects (font (size 1.27 1.27)))) (number "10" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 21.59 0) (length 2.54) (name "UIM_PWR" (effects (font (size 1.27 1.27)))) (number "36" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 19.05 0) (length 2.54) (name "UIM_RESET" (effects (font (size 1.27 1.27)))) (number "30" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 16.51 0) (length 2.54) (name "UIM_CLK" (effects (font (size 1.27 1.27)))) (number "32" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 13.97 0) (length 2.54) (name "UIM_DATA" (effects (font (size 1.27 1.27)))) (number "34" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 8.89 0) (length 2.54) (name "UIM2_PWR" (effects (font (size 1.27 1.27)))) (number "48" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 6.35 0) (length 2.54) (name "UIM2_RESET" (effects (font (size 1.27 1.27)))) (number "46" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 3.81 0) (length 2.54) (name "UIM2_CLK" (effects (font (size 1.27 1.27)))) (number "44" (effects (font (size 1.27 1.27))))) (pin passive line (at -31.75 1.27 0) (length 2.54) (name "UIM2_DATA" (effects (font (size 1.27 1.27)))) (number "42" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 46.99 180) (length 2.54) (name "CONFIG_3" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 44.45 180) (length 2.54) (name "I2S_CLK" (effects (font (size 1.27 1.27)))) (number "20" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 41.91 180) (length 2.54) (name "CONFIG_0" (effects (font (size 1.27 1.27)))) (number "21" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 39.37 180) (length 2.54) (name "I2S_RX" (effects (font (size 1.27 1.27)))) (number "22" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 36.83 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "23" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 34.29 180) (length 2.54) (name "I2S_TX" (effects (font (size 1.27 1.27)))) (number "24" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 31.75 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "25" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 29.21 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "26" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 26.67 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "28" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 24.13 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "29" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 21.59 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "31" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 19.05 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "35" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 16.51 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "37" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 13.97 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "38" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 11.43 180) (length 2.54) (name "SIM2_DETECT" (effects (font (size 1.27 1.27)))) (number "40" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 8.89 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "41" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 6.35 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "43" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 3.81 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "47" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 1.27 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "49" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -1.27 180) (length 2.54) (name "PERST#" (effects (font (size 1.27 1.27)))) (number "50" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -3.81 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "52" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -6.35 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "53" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -8.89 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "54" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -11.43 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "55" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -13.97 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "56" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -16.51 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "58" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -19.05 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "59" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -21.59 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "60" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -24.13 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "61" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -26.67 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "62" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -29.21 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "63" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -31.75 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "64" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -34.29 180) (length 2.54) (name "VDD_1V8" (effects (font (size 1.27 1.27)))) (number "65" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -36.83 180) (length 2.54) (name "SIM1_DETECT" (effects (font (size 1.27 1.27)))) (number "66" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -39.37 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "68" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -41.91 180) (length 2.54) (name "CONFIG_1" (effects (font (size 1.27 1.27)))) (number "69" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -44.45 180) (length 2.54) (name "not used" (effects (font (size 1.27 1.27)))) (number "73" (effects (font (size 1.27 1.27))))) (pin passive line (at 31.75 -46.99 180) (length 2.54) (name "CONFIG_2" (effects (font (size 1.27 1.27)))) (number "75" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "5" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "11" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "27" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "33" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "39" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "45" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "51" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "57" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "71" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -52.07 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "MP" (effects (font (size 1.27 1.27)))))))
+(symbol "gateway:USB-C_16P" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes) (property "Reference" "U" (at -15.24 15.24 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "USB-C_16P" (at -15.24 -15.24 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Description" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (symbol "USB-C_16P_0_1" (rectangle (start -15.24 13.97) (end 15.24 -13.97) (stroke (width 0.254) (type default)) (fill (type background)))) (symbol "USB-C_16P_1_1" (pin passive line (at -17.78 11.43 0) (length 2.54) (name "VBUS" (effects (font (size 1.27 1.27)))) (number "A4" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 11.43 0) (length 2.54) (hide yes) (name "VBUS" (effects (font (size 1.27 1.27)))) (number "A9" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 11.43 0) (length 2.54) (hide yes) (name "VBUS" (effects (font (size 1.27 1.27)))) (number "B4" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 11.43 0) (length 2.54) (hide yes) (name "VBUS" (effects (font (size 1.27 1.27)))) (number "B9" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 6.35 0) (length 2.54) (name "CC1" (effects (font (size 1.27 1.27)))) (number "A5" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 3.81 0) (length 2.54) (name "CC2" (effects (font (size 1.27 1.27)))) (number "B5" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 -1.27 0) (length 2.54) (name "D+" (effects (font (size 1.27 1.27)))) (number "A6" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 -1.27 0) (length 2.54) (hide yes) (name "D+" (effects (font (size 1.27 1.27)))) (number "B6" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 -3.81 0) (length 2.54) (name "D-" (effects (font (size 1.27 1.27)))) (number "A7" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 -3.81 0) (length 2.54) (hide yes) (name "D-" (effects (font (size 1.27 1.27)))) (number "B7" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 -8.89 0) (length 2.54) (name "SBU1" (effects (font (size 1.27 1.27)))) (number "A8" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 -11.43 0) (length 2.54) (name "SBU2" (effects (font (size 1.27 1.27)))) (number "B8" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -16.51 90) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "A1" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -16.51 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "A12" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -16.51 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "B1" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -16.51 90) (length 2.54) (hide yes) (name "GND" (effects (font (size 1.27 1.27)))) (number "B12" (effects (font (size 1.27 1.27))))) (pin passive line (at 5.08 -16.51 90) (length 2.54) (name "SHIELD" (effects (font (size 1.27 1.27)))) (number "SH" (effects (font (size 1.27 1.27)))))))
+(symbol "gateway:USBLC6-2SC6" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes) (property "Reference" "U" (at -15.24 6.35 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "USBLC6-2SC6" (at -15.24 -6.35 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Description" "" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (symbol "USBLC6-2SC6_0_1" (rectangle (start -15.24 5.08) (end 15.24 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))) (symbol "USBLC6-2SC6_1_1" (pin passive line (at -17.78 2.54 0) (length 2.54) (name "IO1" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 0 0) (length 2.54) (name "IO2" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27))))) (pin passive line (at -17.78 -2.54 0) (length 2.54) (name "VBUS" (effects (font (size 1.27 1.27)))) (number "5" (effects (font (size 1.27 1.27))))) (pin passive line (at 17.78 2.54 180) (length 2.54) (name "IO1" (effects (font (size 1.27 1.27)))) (number "6" (effects (font (size 1.27 1.27))))) (pin passive line (at 17.78 0 180) (length 2.54) (name "IO2" (effects (font (size 1.27 1.27)))) (number "4" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -7.62 90) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))))
+(symbol "power:GND"
+		(power global)
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "#PWR"
+			(at 0 -6.35 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 0 -3.81 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "global power"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "GND_0_1"
+			(polyline
+				(pts
+					(xy 0 0) (xy 0 -1.27) (xy 1.27 -1.27) (xy 0 -2.54) (xy -1.27 -1.27) (xy 0 -1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "GND_1_1"
+			(pin power_in line
+				(at 0 0 270)
+				(length 0)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+)
+(rectangle (start 15.24 17.78) (end 185.42 162.56) (stroke (width 0.15) (type dash)) (fill (type none)) (uuid "7674ccaf-371a-5d1e-81e2-904b41a1bc70"))
+(text "M.2 key B socket for the Fibocom FM150-AE" (exclude_from_sim no) (at 16.51 21.98 0) (effects (font (size 2.0 2.0) (bold yes)) (justify left bottom)) (uuid "638b29cd-7576-5fda-b2ba-4f4c23c163e2"))
+(symbol (lib_id "gateway:M.2_key_B") (at 106.68 83.82 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "20ff8ca1-7b38-56d0-90ed-1928ea42111e") (property "Reference" "J8" (at 77.47 33.02 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "M.2 key B, 4.2 mm" (at 77.47 142.25 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_PCBEdge:TE_M.2_B_2x38-1MP_P0.5mm" (at 106.68 83.82 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 106.68 83.82 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J8") (unit 1)))))
+(global_label "VMODEM" (shape input) (at 74.93 36.83 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "7346bbb2-3325-5592-b783-7c880bd627ea"))
+(global_label "MDM_DP" (shape bidirectional) (at 74.93 41.91 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "ea0b0ef1-19a6-5fe2-a09c-76791549fb13"))
+(global_label "MDM_DN" (shape bidirectional) (at 74.93 44.45 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "2690012e-23f7-5322-8aa9-d63c33b30bb4"))
+(global_label "IO45" (shape bidirectional) (at 74.93 49.53 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "3d9f84e0-0f0d-5726-8824-f4782ac7c476"))
+(global_label "IO46" (shape bidirectional) (at 74.93 52.07 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "22f91ed8-c8c2-53ed-a62d-e37c9ebfaf74"))
+(global_label "MDM_RST" (shape bidirectional) (at 74.93 54.61 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "159240d4-3243-5b0e-aea4-4413ea4d8a7b"))
+(global_label "MDM_LED" (shape bidirectional) (at 74.93 57.15 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "219fb352-4ac1-53a4-a929-59162ef35ab5"))
+(global_label "UIM1_VCC" (shape bidirectional) (at 74.93 62.23 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "f0f41c52-4857-5fbb-a82d-dbfec593a3ee"))
+(global_label "UIM1_RST" (shape bidirectional) (at 74.93 64.77 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "b9ae9915-7eb5-5615-a8a5-5c1e514a792e"))
+(global_label "UIM1_CLK" (shape bidirectional) (at 74.93 67.31 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "4ef4f714-bde1-53d2-8e13-6f6dbc13f621"))
+(global_label "UIM1_IO" (shape bidirectional) (at 74.93 69.85 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a9261de3-0bbd-54b1-9619-7363a2a5a749"))
+(global_label "UIM2_VCC" (shape bidirectional) (at 74.93 74.93 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1840976-2c29-576e-b406-282be5803091"))
+(global_label "UIM2_RST" (shape bidirectional) (at 74.93 77.47 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "3076c11b-805a-53f4-9e25-e9cecc0cdc33"))
+(global_label "UIM2_CLK" (shape bidirectional) (at 74.93 80.01 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "b3ce06be-c437-5008-b5e7-75211a3e7279"))
+(global_label "UIM2_IO" (shape bidirectional) (at 74.93 82.55 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "b5b34dd2-f61f-5b6d-8368-787bfbc17911"))
+(no_connect (at 138.43 36.83) (uuid "968bcf0a-14d2-5251-bb70-1baab3415fc0"))
+(no_connect (at 138.43 39.37) (uuid "e8bddad1-954c-5225-9326-53e89ca0d26a"))
+(no_connect (at 138.43 41.91) (uuid "a6247174-200e-5e85-aa07-5f895a1540bd"))
+(no_connect (at 138.43 44.45) (uuid "ba9373df-875e-550c-a604-f8d3f009d396"))
+(no_connect (at 138.43 46.99) (uuid "470dbd71-e745-5990-958d-6d830ad9883e"))
+(no_connect (at 138.43 49.53) (uuid "8a6d7434-bea3-572d-a38d-161ba9f2143c"))
+(no_connect (at 138.43 52.07) (uuid "17fbb6b0-b8b7-5454-a860-899d3e014e98"))
+(no_connect (at 138.43 54.61) (uuid "03dc08f0-4be7-57f8-b20d-b6ad4cce1ba7"))
+(no_connect (at 138.43 57.15) (uuid "2acb9770-7683-5b09-992d-1e4a51509beb"))
+(no_connect (at 138.43 59.69) (uuid "ff11836f-daad-5b1a-abbe-25a569cde131"))
+(no_connect (at 138.43 62.23) (uuid "e6e9a9d6-6a5f-5cc2-98d7-e265676f7a22"))
+(no_connect (at 138.43 64.77) (uuid "5ec8b442-7eb8-5af0-abe9-514803995274"))
+(no_connect (at 138.43 67.31) (uuid "c7b5ca46-46cc-5489-bf17-b45b65d993e1"))
+(no_connect (at 138.43 69.85) (uuid "91034bc7-f3a1-5bed-8083-4917d0b4d850"))
+(no_connect (at 138.43 72.39) (uuid "444de4bc-9b71-5a73-9b4e-eec93900a8c6"))
+(no_connect (at 138.43 74.93) (uuid "79c9995e-8599-507f-97eb-7e244b85939b"))
+(no_connect (at 138.43 77.47) (uuid "216832fd-e608-52ed-9338-024e4d03de59"))
+(no_connect (at 138.43 80.01) (uuid "30fea1ba-ba90-5c9c-8db0-e639ce06bb70"))
+(no_connect (at 138.43 82.55) (uuid "5d14b1c6-f806-5571-9466-13b24e450a11"))
+(no_connect (at 138.43 85.09) (uuid "ecb69e56-fe9f-59ba-aaf4-0fbe544e04c0"))
+(no_connect (at 138.43 87.63) (uuid "966aca4c-27e6-5b30-b69f-185533b29f90"))
+(no_connect (at 138.43 90.17) (uuid "29816c6c-51f7-5ca0-9064-ba1028c6ccea"))
+(no_connect (at 138.43 92.71) (uuid "0f3e3397-dd0f-5165-aad9-5995c5fcc113"))
+(no_connect (at 138.43 95.25) (uuid "f8809720-11f3-528c-8a0a-b6bd92dd7012"))
+(no_connect (at 138.43 97.79) (uuid "0ad9a177-566b-56b1-b313-2ef9905f9580"))
+(no_connect (at 138.43 100.33) (uuid "d3b5b4e6-257a-5f78-9073-afee196fc991"))
+(no_connect (at 138.43 102.87) (uuid "29798012-ed46-5c5f-a45a-97349c43aa51"))
+(no_connect (at 138.43 105.41) (uuid "82c4d098-17d5-5af4-9acc-85a3dd24c25f"))
+(no_connect (at 138.43 107.95) (uuid "1707f6d3-e3f8-55c1-ae16-4a6d96c465e9"))
+(no_connect (at 138.43 110.49) (uuid "c09ad9cb-e0f5-5342-9133-f4f1f9524d8e"))
+(no_connect (at 138.43 113.03) (uuid "bb938e38-c19b-504d-935c-016d76f40521"))
+(no_connect (at 138.43 115.57) (uuid "b1d5c8f0-290e-5d5c-a7c0-b5c1d9d81575"))
+(no_connect (at 138.43 118.11) (uuid "ef5aae45-65cd-53de-976b-28be62da63d6"))
+(no_connect (at 138.43 120.65) (uuid "6505c5cc-aafd-58dc-a440-136de5557a44"))
+(no_connect (at 138.43 123.19) (uuid "7667ed61-1ef1-5d9f-b07c-24fd1cdcd0a7"))
+(no_connect (at 138.43 125.73) (uuid "b9992f06-d614-5c60-9ec2-0e70d34bd72f"))
+(no_connect (at 138.43 128.27) (uuid "414c7bb4-7c6b-5b08-ba8b-e5973146f512"))
+(no_connect (at 138.43 130.81) (uuid "a3a97c79-5655-57cd-8f74-f1ddd500a3bf"))
+(symbol (lib_id "power:GND") (at 106.68 135.89 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "855e49e8-9072-5b1b-9034-d3362a846111") (property "Reference" "#PWR4056" (at 106.68 142.24 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "GND" (at 106.68 139.7 0) (effects (font (size 1.0 1.0)))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "#PWR4056") (unit 1)))))
+(rectangle (start 190.5 17.78) (end 403.86 91.44) (stroke (width 0.15) (type dash)) (fill (type none)) (uuid "40fe82bb-7c8e-56c4-98c9-ba35d138443b"))
+(text "USB-C to the Linux host: data only, no supply" (exclude_from_sim no) (at 191.77 21.98 0) (effects (font (size 2.0 2.0) (bold yes)) (justify left bottom)) (uuid "ba6f85c5-a149-51df-a476-cf4d4bec01b1"))
+(symbol (lib_id "gateway:USB-C_16P") (at 251.46 53.34 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "d5fc0c2d-b8c2-5b08-8ce5-63fd15324364") (property "Reference" "J18" (at 236.22 38.1 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "USB-C modem" (at 236.22 76.21 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12" (at 251.46 53.34 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 251.46 53.34 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J18") (unit 1)))))
+(global_label "VHOST" (shape input) (at 233.68 41.91 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "35e49c93-82af-5453-b6db-65d7b5ccefa5"))
+(global_label "CC3" (shape bidirectional) (at 233.68 46.99 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "5ed496c2-6645-577e-afb2-56035bd97085"))
+(global_label "CC4" (shape bidirectional) (at 233.68 49.53 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "6d40c948-ef41-521b-bdcc-4de3811e1f16"))
+(global_label "MDM_DP" (shape bidirectional) (at 233.68 54.61 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "7c293cf2-3755-567f-8b19-4f07dd3ff2b2"))
+(global_label "MDM_DN" (shape bidirectional) (at 233.68 57.15 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "4cef8b3e-9215-5c1d-95b4-de5057daa9d3"))
+(no_connect (at 233.68 62.23) (uuid "a218b364-eff4-57ab-8509-e8378d43dde1"))
+(no_connect (at 233.68 64.77) (uuid "adc7e39e-3bc1-50f9-9172-fe776b68cb65"))
+(symbol (lib_id "power:GND") (at 251.46 69.85 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "b412a07d-d40a-5b6a-a17b-5799bbcca025") (property "Reference" "#PWR4067" (at 251.46 76.2 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "GND" (at 251.46 73.66 0) (effects (font (size 1.0 1.0)))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "#PWR4067") (unit 1)))))
+(symbol (lib_id "power:GND") (at 256.54 69.85 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "9560698d-df3e-5185-94f5-173b5c94292d") (property "Reference" "#PWR4069" (at 256.54 76.2 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "GND" (at 256.54 73.66 0) (effects (font (size 1.0 1.0)))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "#PWR4069") (unit 1)))))
+(symbol (lib_id "gateway:USBLC6-2SC6") (at 342.9 38.1 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "a7e14fd0-34bf-59b5-8d2c-a8b26d780fb0") (property "Reference" "D6" (at 327.66 31.75 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "USBLC6-2SC6" (at 327.66 52.08 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Package_TO_SOT_SMD:SOT-23-6" (at 342.9 38.1 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 342.9 38.1 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "D6") (unit 1)))))
+(global_label "MDM_DN" (shape bidirectional) (at 325.12 35.56 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "036bef0a-29e3-51ba-83bd-1a158ec6f525"))
+(global_label "MDM_DP" (shape bidirectional) (at 325.12 38.1 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "e7b454e4-aba7-513f-89cd-b1ffb0763e89"))
+(global_label "VHOST" (shape input) (at 325.12 40.64 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "3ba2fa0f-80ab-55c6-a22d-134aa1bed3ce"))
+(global_label "MDM_DN" (shape bidirectional) (at 360.68 35.56 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "68bc1f40-581c-550c-9021-d3b306ef4317"))
+(global_label "MDM_DP" (shape bidirectional) (at 360.68 38.1 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "57840e55-3432-5b6b-baab-451d6059f240"))
+(symbol (lib_id "power:GND") (at 342.9 45.72 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "5b90db33-d994-545f-942f-8fe2bc45c31e") (property "Reference" "#PWR4076" (at 342.9 52.07 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "GND" (at 342.9 49.53 0) (effects (font (size 1.0 1.0)))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "#PWR4076") (unit 1)))))
+(symbol (lib_id "Device:R") (at 342.9 63.5 90) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "f83c96c7-7d7e-592c-a912-a9e35d39c824") (property "Reference" "R47" (at 342.9 60.9 90) (effects (font (size 1.27 1.27)))) (property "Value" "5.1k" (at 342.9 66.3 90) (effects (font (size 1.27 1.27)))) (property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 342.9 63.5 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 342.9 63.5 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "R47") (unit 1)))))
+(global_label "CC3" (shape bidirectional) (at 339.09 63.5 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "fe588346-c729-5fd2-b78f-09bcbda75b86"))
+(wire (pts (xy 346.71 63.5) (xy 349.25 63.5)) (stroke (width 0) (type default)) (uuid "b854041a-e19c-5cfe-816f-8730f10a6a29"))
+(symbol (lib_id "power:GND") (at 349.25 63.5 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "05ebd432-c3b4-53f6-a207-530e83cd9d22") (property "Reference" "#PWR4080" (at 349.25 69.85 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "GND" (at 349.25 67.31 0) (effects (font (size 1.0 1.0)))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "#PWR4080") (unit 1)))))
+(symbol (lib_id "Device:R") (at 342.9 76.2 90) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "1fadb2c4-5004-50f1-a8f8-8c2a39715f85") (property "Reference" "R48" (at 342.9 73.6 90) (effects (font (size 1.27 1.27)))) (property "Value" "5.1k" (at 342.9 79 90) (effects (font (size 1.27 1.27)))) (property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 342.9 76.2 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 342.9 76.2 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "R48") (unit 1)))))
+(global_label "CC4" (shape bidirectional) (at 339.09 76.2 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "86ac88ea-d360-5d42-bb0a-186c3e2ef5cd"))
+(wire (pts (xy 346.71 76.2) (xy 349.25 76.2)) (stroke (width 0) (type default)) (uuid "6de2e881-77e4-5b8e-89af-ff1718f1a389"))
+(symbol (lib_id "power:GND") (at 349.25 76.2 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "9ef3e825-b5c3-5702-8a69-14f41bd3c349") (property "Reference" "#PWR4084" (at 349.25 82.55 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "GND" (at 349.25 80.01 0) (effects (font (size 1.0 1.0)))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "#PWR4084") (unit 1)))))
+(rectangle (start 190.5 96.52) (end 403.86 162.56) (stroke (width 0.15) (type dash)) (fill (type none)) (uuid "c9fa1554-e28e-5c17-8b76-32923106044a"))
+(text "Modem control by the ESP32-S31: on by default" (exclude_from_sim no) (at 191.77 100.72 0) (effects (font (size 2.0 2.0) (bold yes)) (justify left bottom)) (uuid "8b4de71a-9d6e-5ed3-b1f7-e61f1b7093c8"))
+(symbol (lib_id "Device:R") (at 236.22 111.76 90) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "fd9325ac-fc86-5caf-90b0-332d7bdf540e") (property "Reference" "R25" (at 236.22 109.16 90) (effects (font (size 1.27 1.27)))) (property "Value" "10k" (at 236.22 114.56 90) (effects (font (size 1.27 1.27)))) (property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 236.22 111.76 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 236.22 111.76 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "R25") (unit 1)))))
+(global_label "IO45" (shape bidirectional) (at 232.41 111.76 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "8f6c8ede-1092-5d0c-883e-ec1f0401e54d"))
+(global_label "3V3" (shape input) (at 240.03 111.76 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "fb67b1ff-d2ca-5770-a340-8fe580e916ae"))
+(symbol (lib_id "Device:R") (at 236.22 124.46 90) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "64d02ac2-4a28-56f3-913a-1d6383f88de4") (property "Reference" "R26" (at 236.22 121.86 90) (effects (font (size 1.27 1.27)))) (property "Value" "10k" (at 236.22 127.26 90) (effects (font (size 1.27 1.27)))) (property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 236.22 124.46 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 236.22 124.46 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "R26") (unit 1)))))
+(global_label "IO46" (shape bidirectional) (at 232.41 124.46 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "70429df6-f10a-56cb-b939-1fae6db0e368"))
+(global_label "3V3" (shape input) (at 240.03 124.46 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "7a852a12-0431-55cf-8528-79ef2f040932"))
+(symbol (lib_id "Device:R") (at 236.22 137.16 90) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "ac4fda62-9eac-5744-9834-76fab1fd4571") (property "Reference" "R27" (at 236.22 134.56 90) (effects (font (size 1.27 1.27)))) (property "Value" "100k" (at 236.22 139.96 90) (effects (font (size 1.27 1.27)))) (property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 236.22 137.16 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 236.22 137.16 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "R27") (unit 1)))))
+(global_label "IO47" (shape bidirectional) (at 232.41 137.16 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "f9c0879f-968c-5fbd-8c80-31c1d2d22aed"))
+(wire (pts (xy 240.03 137.16) (xy 242.57 137.16)) (stroke (width 0) (type default)) (uuid "d49bf029-fecc-5717-ae19-2b6bc0c074e0"))
+(symbol (lib_id "power:GND") (at 242.57 137.16 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "b2bed3c5-575f-5060-b0fc-2835e4207d6b") (property "Reference" "#PWR4094" (at 242.57 143.51 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "GND" (at 242.57 140.97 0) (effects (font (size 1.0 1.0)))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "#PWR4094") (unit 1)))))
+(symbol (lib_id "Device:R") (at 317.5 111.76 90) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "ff7b8c9a-5fa8-5b30-bffa-22df2a288d3c") (property "Reference" "R24" (at 317.5 109.16 90) (effects (font (size 1.27 1.27)))) (property "Value" "330R" (at 317.5 114.56 90) (effects (font (size 1.27 1.27)))) (property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 317.5 111.76 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 317.5 111.76 90) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "R24") (unit 1)))))
+(global_label "MDM_LED" (shape bidirectional) (at 313.69 111.76 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "cc0addc8-ab43-5f1d-b118-1db68f5f5970"))
+(global_label "LEDM_K" (shape bidirectional) (at 321.31 111.76 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "5ad47d1a-7214-5ffb-856b-6a6cf9aaf740"))
+(symbol (lib_id "Device:LED") (at 373.38 111.76 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "05a4638a-7910-51dd-943c-ae73aace560c") (property "Reference" "D4" (at 373.38 108.16 0) (effects (font (size 1.27 1.27)))) (property "Value" "blue" (at 373.38 115.36 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "LED_SMD:LED_0603_1608Metric" (at 373.38 111.76 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 373.38 111.76 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "D4") (unit 1)))))
+(global_label "LEDM_K" (shape bidirectional) (at 369.57 111.76 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "ef3debf4-79cb-59e3-826b-0b88e2810f21"))
+(global_label "3V3" (shape input) (at 377.19 111.76 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "8d2535f2-53bd-5d1d-8762-2aaf7b7382ca"))
+(symbol (lib_id "Transistor_FET:Q_NMOS_GSD") (at 320.04 142.24 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "0f0a2251-4217-5ec8-9f4e-6e5018106c09") (property "Reference" "Q1" (at 326.39 140.97 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "BSS138" (at 326.39 143.51 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Package_TO_SOT_SMD:SOT-23" (at 320.04 142.24 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 320.04 142.24 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "Q1") (unit 1)))))
+(global_label "IO47" (shape bidirectional) (at 314.96 142.24 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "ac41b32e-c4e1-5b5a-8839-235633405207"))
+(global_label "MDM_RST" (shape bidirectional) (at 322.58 137.16 90) (effects (font (size 1.27 1.27)) (justify left)) (uuid "c120eb8d-41cf-5d9c-bd03-e9b384dfd338"))
+(symbol (lib_id "power:GND") (at 322.58 147.32 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "3b316200-e8d4-5db3-8a1f-35feb6e74fb8") (property "Reference" "#PWR4102" (at 322.58 153.67 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "GND" (at 322.58 151.13 0) (effects (font (size 1.0 1.0)))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "#PWR4102") (unit 1)))))
+(rectangle (start 15.24 167.64) (end 403.86 254) (stroke (width 0.15) (type dash)) (fill (type none)) (uuid "f2d6a282-76c8-551f-8492-c9af9ef1f43b"))
+(text "Modem antennas: U.FL for the cable from the modem, 50 ohm line, SMA" (exclude_from_sim no) (at 16.51 171.84 0) (effects (font (size 2.0 2.0) (bold yes)) (justify left bottom)) (uuid "d4c8e544-c70e-5a40-b428-a858dd71b9d8"))
+(symbol (lib_id "gateway:Coax_U.FL") (at 45.72 195.58 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "0b8244b2-c650-5c27-bf51-0f258da6ffb6") (property "Reference" "J13" (at 38.1 190.5 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "U.FL" (at 38.1 201.29 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical" (at 45.72 195.58 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 45.72 195.58 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J13") (unit 1)))))
+(global_label "RF1" (shape bidirectional) (at 55.88 194.31 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "8068fabe-eca0-5af1-a633-872c80002d45"))
+(global_label "GND" (shape input) (at 55.88 196.85 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "7cc3e2a6-0c38-5d6f-838c-cceba327caa3"))
+(symbol (lib_id "gateway:Coax_SMA") (at 45.72 228.6 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "0f3bf916-1356-563f-a96e-341f2be2eec6") (property "Reference" "J9" (at 38.1 223.52 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "SMA modem 1" (at 38.1 234.31 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_Coaxial:SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount" (at 45.72 228.6 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 45.72 228.6 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J9") (unit 1)))))
+(global_label "RF1" (shape bidirectional) (at 55.88 227.33 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "46b93ef1-cf9f-586b-adab-64fa13e8ced3"))
+(global_label "GND" (shape input) (at 55.88 229.87 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "70ad72df-51c7-594e-9597-03da0eba6629"))
+(symbol (lib_id "gateway:Coax_U.FL") (at 139.7 195.58 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "39c43011-41b3-54a6-9fd8-78fbc03cd283") (property "Reference" "J14" (at 132.08 190.5 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "U.FL" (at 132.08 201.29 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical" (at 139.7 195.58 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 139.7 195.58 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J14") (unit 1)))))
+(global_label "RF2" (shape bidirectional) (at 149.86 194.31 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "3e8ee1c8-bc04-58ce-9a03-1f0e9c939f6e"))
+(global_label "GND" (shape input) (at 149.86 196.85 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "903fcaae-1441-511a-a4bc-4a55bea67a01"))
+(symbol (lib_id "gateway:Coax_SMA") (at 139.7 228.6 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "812f2222-9d3c-57c2-8c1a-ce7014a70945") (property "Reference" "J10" (at 132.08 223.52 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "SMA modem 2" (at 132.08 234.31 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_Coaxial:SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount" (at 139.7 228.6 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 139.7 228.6 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J10") (unit 1)))))
+(global_label "RF2" (shape bidirectional) (at 149.86 227.33 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "afeda6ba-8331-5539-9992-11885f2a2e12"))
+(global_label "GND" (shape input) (at 149.86 229.87 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "7183276c-5a24-5938-a2c4-e1cc22024bbc"))
+(symbol (lib_id "gateway:Coax_U.FL") (at 233.68 195.58 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "fed9f9a6-24bf-5ebd-9129-31baec77d205") (property "Reference" "J15" (at 226.06 190.5 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "U.FL" (at 226.06 201.29 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical" (at 233.68 195.58 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 233.68 195.58 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J15") (unit 1)))))
+(global_label "RF3" (shape bidirectional) (at 243.84 194.31 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "0ef5918b-006b-50f6-a14b-674b547441de"))
+(global_label "GND" (shape input) (at 243.84 196.85 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "acdbdf61-dd7b-5c70-b793-cb1c51a2b71a"))
+(symbol (lib_id "gateway:Coax_SMA") (at 233.68 228.6 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "ec956f3a-59b4-56b5-bba7-4f70230ffed8") (property "Reference" "J11" (at 226.06 223.52 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "SMA modem 3" (at 226.06 234.31 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_Coaxial:SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount" (at 233.68 228.6 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 233.68 228.6 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J11") (unit 1)))))
+(global_label "RF3" (shape bidirectional) (at 243.84 227.33 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "644fe045-6438-5532-81db-44fc07c024dc"))
+(global_label "GND" (shape input) (at 243.84 229.87 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "bd8b4d24-2055-54ed-b998-5bfa09762e4b"))
+(symbol (lib_id "gateway:Coax_U.FL") (at 327.66 195.58 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "cd605fbb-72d9-5b59-8a0d-4952e090339f") (property "Reference" "J16" (at 320.04 190.5 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "U.FL" (at 320.04 201.29 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical" (at 327.66 195.58 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 327.66 195.58 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J16") (unit 1)))))
+(global_label "RF4" (shape bidirectional) (at 337.82 194.31 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "3a5c0cc7-047b-5cea-9b44-525b20d1bd40"))
+(global_label "GND" (shape input) (at 337.82 196.85 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "82abbd62-6c44-5599-aabf-d97130164e36"))
+(symbol (lib_id "gateway:Coax_SMA") (at 327.66 228.6 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "cb31baa9-03a2-5aad-b645-4d4af62cd1c4") (property "Reference" "J12" (at 320.04 223.52 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Value" "SMA modem 4" (at 320.04 234.31 0) (effects (font (size 1.27 1.27)) (justify left))) (property "Footprint" "Connector_Coaxial:SMA_Samtec_SMA-J-P-H-ST-EM1_EdgeMount" (at 327.66 228.6 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (property "Datasheet" "" (at 327.66 228.6 0) (hide yes) (effects (font (size 1.27 1.27)) (justify left))) (instances (project "s31-sim-board" (path "/5df97e4f-c604-58f6-87b3-8395aa9b78a0/4c3c9f1d-9deb-5a71-8bb3-d77f93640732" (reference "J12") (unit 1)))))
+(global_label "RF4" (shape bidirectional) (at 337.82 227.33 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "be0ec1d9-15a2-5ae4-b5fb-6f2ce94812cc"))
+(global_label "GND" (shape input) (at 337.82 229.87 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "5969f292-1231-5edd-a915-ec6147327ed4"))
+(embedded_fonts no)
+)

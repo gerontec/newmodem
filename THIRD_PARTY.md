@@ -66,3 +66,5 @@ with Espressif's exception for designs that use the library.
 
 The last pages of `docs/esp32-5g.pdf` are the official form for trial radio, with
 entries by this project.
+
+- Schematic symbols for simple parts (resistors, capacitors, LED, transistor) and the part models in the board pictures: KiCad libraries, CC-BY-SA-4.0 with the KiCad exception for designs, https://www.kicad.org/libraries/license/

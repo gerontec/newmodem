@@ -5,7 +5,11 @@ an ESP32-S31 with Ethernet. The modem connects by USB to a Linux host, for examp
 OpenWrt. 150 x 62 mm, 4 layers.
 
 **Designed, never built.** The KiCad design check reports no errors, but nobody has
-tested the circuit. There is no schematic; the connections are in `pinout.csv`.
+tested the circuit.
+
+**Schematic: [schematic.pdf](schematic.pdf)** (6 pages; KiCad: `s31-sim-board.kicad_sch`). `schematic.py` draws it from the
+nets of the board. `check_schematic.py` compares the two: all 558 pins agree, and the KiCad rule check (ERC) has no messages.
+This shows that both say the same, not that the circuit works.
 
 ![Board with parts](board-parts.png)
 
@@ -73,6 +77,8 @@ Receive only, or cabled in a shielded lab.
 
 ## Files
 
+- `schematic.pdf`, `s31-sim-board.kicad_sch`, `sch-*.kicad_sch`, `gateway.kicad_sym`: schematic and its symbols
+- `schematic.py`, `schematic_sheets.py`, `check_schematic.py`: draw and check the schematic
 - `s31-sim-board.kicad_pcb`: the board, KiCad 10
 - `production/bom.csv`: bill of materials
 - `production/gerbers.zip`, `production/cpl.csv`: fabrication and placement
