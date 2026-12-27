@@ -7,7 +7,15 @@ OpenWrt. 150 x 62 mm, 4 layers.
 **Designed, never built.** The KiCad design check reports no errors, but nobody has
 tested the circuit. There is no schematic; the connections are in `pinout.csv`.
 
-![Top side](board.png)
+![Board with parts](board-parts.png)
+
+![Board at an angle](board-3d.png)
+
+Computer drawings, not photos. The ESP32-S31, the 5G module with its socket, the RJ45 jack, the USB-C sockets
+and a few chips are simple boxes; the other part models are from the KiCad library.
+The bare board:
+
+![Top side without parts](board.png)
 
 | Part | Connection |
 | --- | --- |
