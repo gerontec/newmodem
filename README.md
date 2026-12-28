@@ -8,6 +8,9 @@ it registers and pings against an OCUDU cell, in simulation and, on an ESP32-S3
 with its own radio, over the air, and hands over between two cells on the
 cell's order, from its own measurement reports.
 
+**Report (PDF): [LTE simulation with two ESP32-S3](docs/lte-simulate.pdf)**: complete
+setup, cell identity, login, frame decoding, field strength and speed test.
+
 ## newmodem and NoModem
 
 [NoModem](https://github.com/jonathanmuller/NoModem) showed that the
@@ -45,8 +48,8 @@ for the ESP32-S3.
 | `firmware-c6/` | The same program for the ESP32-C6, which has no floating point; `cargo build --release` in there |
 | `firmware-s31/` | The same for the ESP32-S31, band 7 only; it builds, but has not been tried on a board |
 | `firmware-c6/src/bin/client.rs`, `firmware-s31/src/bin/client.rs` | The receiving half of a phone: reads the home network from a SIM card or eSIM chip and names the cell of it to call. Does not transmit; not yet tried with a card |
-| `docs/esp32-5g.pdf` | Report: what the cell lists showed, how the broadcast is decoded, how a phone registers in theory, and the wiring of an eSIM chip |
-| `docs/lte-simulate.pdf` | Report on that link: frame structure, login, field strength, speed |
+| [`docs/esp32-5g.pdf`](docs/esp32-5g.pdf) | Report: what the cell lists showed, how the broadcast is decoded, how a phone registers in theory, and the wiring of an eSIM chip |
+| [`docs/lte-simulate.pdf`](docs/lte-simulate.pdf) | Report on that link: frame structure, login, field strength, speed |
 | `xtask/` | `cargo xtask`: builds, flashes and watches the firmware |
 | `bench/` | Times the library on the ESP32-S3 |
 | `tests/` | Tests against recordings of a live cell |
