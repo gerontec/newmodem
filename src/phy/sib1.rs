@@ -70,12 +70,22 @@ impl core::fmt::Display for Network {
 pub struct Networks {
     all: [Network; 6],
     count: usize,
+    /// Tracking area code.
+    pub area: u16,
+    /// Cell identity, 28 bits, one of its kind within the main network.
+    pub cell: u32,
 }
 
 impl Networks {
     /// All of them.
     pub fn iter(&self) -> impl Iterator<Item = &Network> {
         self.all[..self.count].iter()
+    }
+
+    /// Number of the base station (eNB), and of the cell at it. Home base
+    /// stations number theirs in another way.
+    pub fn station(&self) -> (u32, u8) {
+        (self.cell >> 8, self.cell as u8)
     }
 }
 
@@ -764,6 +774,8 @@ fn networks(mut bits: impl Iterator<Item = u32>) -> Option<Networks> {
         take(1)?;
         *one = Network { mcc, mnc, three };
     }
+    out.area = take(16)?;
+    out.cell = (take(12)? as u32) << 16 | take(16)? as u32;
     Some(out)
 }
 
@@ -872,9 +884,11 @@ mod tests {
 
     #[test]
     fn reads_the_networks_through_noise() {
-        // SIB1 with 262-01 and 262-23, and anything after them.
+        // SIB1 with 262-01 and 262-23, area 0x1234, cell 0xabcde03, and
+        // anything after them.
         let text = concat!(
-            "01", "0000", "001", "1", "0010", "0110", "0010", "0", "0000", "0001", "1", "0", "0", "0010", "0011", "1"
+            "01", "0000", "001", "1", "0010", "0110", "0010", "0", "0000", "0001", "1", "0", "0", "0010", "0011", "1",
+            "0001001000110100", "1010101111001101111000000011"
         );
         let mut bits: Vec<u32> = text.bytes().map(|b| (b - b'0') as u32).collect();
         bits.extend((bits.len()..176).map(|i| (i * i / 5 % 2) as u32));
@@ -903,6 +917,7 @@ mod tests {
         let got = sib.decode(&mut vec![Whole::ZERO; 4 * LONGEST]).unwrap();
         let text: Vec<String> = got.iter().map(|n| n.to_string()).collect();
         assert_eq!(text, ["262-01", "262-23"]);
+        assert_eq!((got.area, got.station()), (0x1234, (0xabcde, 3)));
     }
 
     #[test]

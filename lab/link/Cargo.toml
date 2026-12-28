@@ -1,0 +1,13 @@
+[package]
+name = "newmodem-link"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The PC's side of the private link between two ESP32-S3: settings, and the speed test over and over"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+serialport = { version = "4", default-features = false }
+sha2 = "0.10"
+
+[workspace]
