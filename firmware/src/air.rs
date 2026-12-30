@@ -39,8 +39,21 @@ pub fn put_signal(signal: &[u8], peak: i32) -> usize {
 }
 
 /// Sends `count` samples at `at`, or nothing if it is too late for that.
-#[esp_hal::ram]
 pub fn play(at: u64, count: usize) -> bool {
+    play_from(at, count, 0)
+}
+
+/// The second piece alone, for up to [`SECOND`] samples: a recording uses the
+/// first one and leaves them alone.
+pub const SECOND: usize = BANK - HOLE;
+pub fn second() -> &'static mut [u32] {
+    // SAFETY: nothing of ours is there, see above, and nobody keeps this.
+    unsafe { core::slice::from_raw_parts_mut(BANKS[1].0 as *mut u32, BANK) }
+}
+
+/// As [`play`], from the piece of memory `first` on.
+#[esp_hal::ram]
+pub fn play_from(at: u64, count: usize, first: usize) -> bool {
     if clock() + 1_600 > at {
         return false;
     }
@@ -52,7 +65,7 @@ pub fn play(at: u64, count: usize) -> bool {
     let left = at.saturating_sub(clock()) as u32 * 15;
     let start = cycles().wrapping_add(left);
     let mut from = 0;
-    for bank in BANKS {
+    for bank in BANKS.into_iter().skip(first) {
         if from >= count {
             break;
         }

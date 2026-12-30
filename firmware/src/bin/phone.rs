@@ -33,6 +33,11 @@ mod link;
 #[path = "../air.rs"]
 #[allow(dead_code)]
 mod air;
+#[path = "../dect_field.rs"]
+mod dect_field;
+#[path = "../dect_link.rs"]
+#[allow(dead_code)]
+mod dect_link;
 #[path = "../phone_scan.rs"]
 mod scan;
 #[path = "../shadow.rs"]

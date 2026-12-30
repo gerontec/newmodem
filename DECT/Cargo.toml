@@ -1,0 +1,12 @@
+[package]
+name = "newmodem-dect"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The PC's side of the DECT receiver and of the DECT-like link between two ESP32-S3"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+serialport = { version = "4", default-features = false }
+
+[workspace]

@@ -3,13 +3,19 @@
 5G NR for a small phone (UE), in Rust. `no_std`, no heap, no floating point at
 run time, no dependencies. Runs on a PC and on an ESP32-S3.
 
+**[How far can the radio of the ESP32-S3 be tuned?](MEASUREMENT-ESP32-S3/README.md)** Measured 1844 to
+2813 MHz, and why: crystal, divider and oscillator. Specified are 2.4 GHz only.
+
 **What works and what does not: [Are we 5G yet?](ARE_WE_5G_YET.md)** In short:
 it registers and pings against an OCUDU cell, in simulation and, on an ESP32-S3
 with its own radio, over the air, and hands over between two cells on the
 cell's order, from its own measurement reports.
 
-**Report (PDF): [LTE simulation with two ESP32-S3](docs/lte-simulate.pdf)**: complete
+**Report (PDF): [LTE simulation with two ESP32-S3](LTE/lte-simulate.pdf)**: complete
 setup, cell identity, login, frame decoding, field strength and speed test.
+
+**Report (PDF): [DECT with the ESP32-S3](DECT/esp32-s3DECT.pdf)**: receiving the DECT
+band, and a DECT-like link at 2403 MHz between two boards.
 
 ## newmodem and NoModem
 
@@ -44,12 +50,15 @@ for the ESP32-S3.
 | `src/` | The library, `nrwave`, and the PC program `newmodem` (`src/bin`) |
 | `firmware/` | newmodem for the ESP32-S3; a crate of its own, as it builds with Espressif's toolchain |
 | `firmware/src/bin/cells.rs` | A receive-only program that lists the LTE and 5G cells around and the operators of the LTE ones, much as `iwlist scan` does for Wi-Fi |
-| `firmware/src/bin/cell.rs`, `phone.rs` | A private link between two boards at 2475 MHz: search, login with a SIM key, speed test. Transmits; see [`lab/link/`](lab/link/README.md) |
+| `firmware/src/bin/cell.rs`, `phone.rs` | A private link between two boards at 2475 MHz: search, login with a SIM key, speed test. Transmits; see [`LTE/`](LTE/README.md) |
+| [`LTE/`](LTE/README.md) | The LTE-like link: program for the PC, settings, report |
+| [`MEASUREMENT-ESP32-S3/`](MEASUREMENT-ESP32-S3/README.md) | Measurement of the tuning range, with the theory and the recordings |
+| [`DECT/`](DECT/README.md) | A receiver for the DECT band and a DECT-like link at 2403 MHz between two boards |
 | `firmware-c6/` | The same program for the ESP32-C6, which has no floating point; `cargo build --release` in there |
 | `firmware-s31/` | The same for the ESP32-S31, band 7 only; it builds, but has not been tried on a board |
 | `firmware-c6/src/bin/client.rs`, `firmware-s31/src/bin/client.rs` | The receiving half of a phone: reads the home network from a SIM card or eSIM chip and names the cell of it to call. Does not transmit; not yet tried with a card |
 | [`docs/esp32-5g.pdf`](docs/esp32-5g.pdf) | Report: what the cell lists showed, how the broadcast is decoded, how a phone registers in theory, and the wiring of an eSIM chip |
-| [`docs/lte-simulate.pdf`](docs/lte-simulate.pdf) | Report on that link: frame structure, login, field strength, speed |
+| [`LTE/lte-simulate.pdf`](LTE/lte-simulate.pdf) | Report on that link: frame structure, login, field strength, speed |
 | `xtask/` | `cargo xtask`: builds, flashes and watches the firmware |
 | `bench/` | Times the library on the ESP32-S3 |
 | `tests/` | Tests against recordings of a live cell |

@@ -10,7 +10,7 @@ are a simpler format of our own. No ordinary phone can use the cell, the data
 is not encrypted, and there is no internet access behind it.
 
 The full description, with the frame structure, the login as a flowchart, field
-strength and speed, is in [`docs/lte-simulate.pdf`](../../docs/lte-simulate.pdf).
+strength and speed, is in [`lte-simulate.pdf`](lte-simulate.pdf).
 
 | What was measured over 3.40 m | |
 |---|---|
@@ -40,7 +40,7 @@ two programs (Espressif's Rust toolchain is needed, see the main README):
 cd firmware
 NEWMODEM_SERIAL=1 NEWMODEM_XTAL_PPB=12600 NEWMODEM_SCAN_NR=0 cargo build --release --bin phone --bin cell
 esptool --chip esp32s3 elf2image --flash-mode dio --flash-freq 80m --flash-size 16MB \
-    -o ../lab/link/cell.bin target/xtensa-esp32s3-none-elf/release/cell
+    -o ../LTE/cell.bin target/xtensa-esp32s3-none-elf/release/cell
 ```
 
 `NEWMODEM_XTAL_PPB` is the error of the phone board's crystal; `cells` finds it
@@ -52,7 +52,7 @@ settings into the image first, then load it into an application partition,
 for instance by an update over the air:
 
 ```sh
-cd lab/link
+cd LTE
 cargo run --release -- image cell.bin cell-set.bin --conf link.conf
 cargo run --release -- run --port /dev/ttyACM0 --conf link.conf --log speed.csv
 ```
@@ -78,4 +78,4 @@ after the block that is running and sends the cell home.
 | `firmware/src/air.rs`, `bursts.rs` | Playing samples; receiving bursts |
 | `examples/broadcast.rs` | Makes `firmware/broadcast.bin`, the cell's broadcast, and checks it |
 | `examples/link.rs` | Tries the waveform on a PC, with noise |
-| `lab/link/` | The program for the PC |
+| `LTE/` | The program for the PC |

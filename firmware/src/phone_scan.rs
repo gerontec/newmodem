@@ -12,6 +12,11 @@ use crate::usb::Usb;
 
 #[path = "caller.rs"]
 mod caller;
+use crate::dect_field;
+#[path = "dect_phone.rs"]
+mod dect_phone;
+#[path = "sweep.rs"]
+mod sweep;
 
 /// A band: first and last frequency at which cells send, number of the first
 /// LTE channel, all in 100 kHz, and its own number.
@@ -105,6 +110,14 @@ struct Scan {
     /// Or with [`Self::link`], and what for.
     /// `true` to send the cell home.
     link: Option<bool>,
+    /// Or to count strong signals, those above this many dB below full scale.
+    geiger: Option<u32>,
+    /// Or to listen to DECT phones, at these steps of the gain in turn.
+    dect: Option<[u8; 3]>,
+    /// Or to be the phone of `dect_link.rs`, for so many seconds.
+    dect_call: Option<u32>,
+    /// Or to try how far the radio can be tuned.
+    sweeps: Option<(u32, u32, usize, Option<bool>)>,
     settings: crate::link::Settings,
     /// The receiver's for the link, as it is now.
     gain: u8,
@@ -142,6 +155,10 @@ pub fn run(
         sim: core::str::from_utf8(&crate::link::Settings::new().sim).ok().and_then(SoftSim::read),
         compare: false,
         link: None,
+        geiger: None,
+        dect: None,
+        dect_call: None,
+        sweeps: None,
         settings: crate::link::Settings::new(),
         gain: GAIN,
         khz: 0,
@@ -161,6 +178,18 @@ pub fn run(
         }
         while let Some(quit) = scan.link.take() {
             scan.link(quit);
+        }
+        if let Some(below) = scan.geiger.take() {
+            scan.geiger(below);
+        }
+        if let Some((first, last, step, divide)) = scan.sweeps.take() {
+            scan.sweep(first, last, step, divide);
+        }
+        if let Some(seconds) = scan.dect_call.take() {
+            scan.dect_call(seconds);
+        }
+        if let Some(steps) = scan.dect.take() {
+            scan.dect(steps);
         }
         scan.levels();
         scan.entries = [None; 32];
@@ -287,6 +316,505 @@ impl Scan {
         }
     }
 
+    /// Like a Geiger counter, for radio signals: goes round the 2.4 GHz band that
+    /// the chip is specified for, and counts signals stronger than `below` dB
+    /// below full scale. A line for every [`STAY`], with the strongest one; until
+    /// a line comes from the computer. Only receives.
+    #[inline(never)]
+    fn geiger(&mut self, below: u32) {
+        /// 16 MHz each, on Wi-Fi channels 1, 6 and 11 and halfway: 2404 to 2482 MHz.
+        const PLACES: [u32; 6] = [24_120, 24_245, 24_370, 24_495, 24_620, 24_745];
+        /// Low, so that strong signals fit.
+        const STEP: u8 = 28;
+        const STAY: u64 = TICKS / 5;
+        /// Samples of one recording, 1 ms, and of one value of the power, 1 us.
+        const COUNT: usize = 16_000;
+        const PART: usize = 16;
+        /// Microseconds that a signal may drop out for.
+        const GAP: usize = 3;
+        /// The least that a signal lasts. The converter gives some ten samples of
+        /// full scale by itself, about ten times a minute; no packet in this band
+        /// is as short.
+        const LEAST: usize = 8;
+        const FULL: f32 = (512 * 512 * PART) as f32;
+        let half = |w: u32, up: u32| (w << up) as i32 >> 22;
+        // A tenth of a decibel is not needed: 10^(-1/10) for each.
+        let limit = ((0..below.min(60)).fold(1.0f32, |p, _| p * 0.794_328_2) * FULL) as u32;
+        let _ = write!(Usb, "\r\ngeiger: receive only, 2404 to 2482 MHz, gain {STEP}, above -{below} dBFS\r\n");
+        loop {
+            for at in PLACES {
+                self.tune(at);
+                self.receiver.gain(Some(STEP));
+                let (mut heard, mut count, mut busy) = (0, 0, 0);
+                // The strongest: mean power, length, turn from sample to sample, clipped.
+                let mut best = (0u32, 0usize, (0i64, 0i64), false);
+                let mut floor = u32::MAX;
+                // The converter's own constant part, from the recording before.
+                let mut own: Option<(i32, i32)> = None;
+                let end = clock() + STAY;
+                while clock() < end {
+                    while let Some(byte) = Usb.poll() {
+                        if byte == b'\n' {
+                            let _ = write!(Usb, "\r\ngeiger: end\r\n");
+                            return;
+                        }
+                    }
+                    let Ok((_, words)) = self.receiver.record(clock() + 160, COUNT) else { continue };
+                    let sum = words.iter().fold((0, 0), |s, &w| (s.0 + half(w, 22), s.1 + half(w, 12)));
+                    let mean = (sum.0 / COUNT as i32, sum.1 / COUNT as i32);
+                    let Some((i0, q0)) = own.replace(mean) else { continue };
+                    let mut power = [0u32; COUNT / PART];
+                    for (p, part) in power.iter_mut().zip(words.chunks_exact(PART)) {
+                        *p = part.iter().map(|&w| ((half(w, 22) - i0).pow(2) + (half(w, 12) - q0).pow(2)) as u32).sum();
+                    }
+                    heard += power.len();
+                    for ten in power.chunks_exact(10) {
+                        floor = floor.min(ten.iter().sum::<u32>() / 10);
+                    }
+                    let mut us = 0;
+                    while us < power.len() {
+                        if power[us] < limit {
+                            us += 1;
+                            continue;
+                        }
+                        let (from, mut to) = (us, us + 1);
+                        // Goes on until it is 6 dB weaker, or one at the limit counts as many.
+                        while us < power.len() && us < to + GAP {
+                            if power[us] >= limit / 4 {
+                                to = us + 1;
+                            }
+                            us += 1;
+                        }
+                        let long = to - from;
+                        if long < LEAST {
+                            continue;
+                        }
+                        count += 1;
+                        busy += long;
+                        let mean = power[from..to].iter().sum::<u32>() / long as u32;
+                        if mean <= best.0 {
+                            continue;
+                        }
+                        let signal = &words[from * PART..to * PART];
+                        let mut turn = (0i64, 0i64);
+                        for two in signal.windows(2) {
+                            let (a, b) = (half(two[0], 22) - i0, half(two[0], 12) - q0);
+                            let (c, d) = (half(two[1], 22) - i0, half(two[1], 12) - q0);
+                            turn.0 += (a * c + b * d) as i64;
+                            // The imaginary part of a sample is the lower one.
+                            turn.1 += (b * c - a * d) as i64;
+                        }
+                        let edge = |w: &u32| half(*w, 22).abs() > 508 || half(*w, 12).abs() > 508;
+                        best = (mean, long, turn, signal.iter().any(edge));
+                    }
+                }
+                let (mean, long, turn, clipped) = best;
+                let _ = write!(
+                    Usb,
+                    "geiger: {at} heard={heard} n={count} busy={busy} floor={:.1} top={:.1} us={long} re={} im={} clip={}\r\n",
+                    decibels(floor as f32 / FULL),
+                    decibels(mean as f32 / FULL),
+                    turn.0 / 256,
+                    turn.1 / 256,
+                    clipped as u8
+                );
+            }
+        }
+    }
+
+    /// Listens to DECT cordless phones, 1880 to 1900 MHz: all ten carriers fit
+    /// into one tuning. Finds bursts, and tells once a second on which carrier
+    /// and at which place in the frame of 10 ms they came, how long and how
+    /// strong they were; until a line comes from the computer. Only receives,
+    /// and looks at the power and the frequency only, not at what is sent.
+    #[inline(never)]
+    fn dect(&mut self, steps: [u8; 3]) {
+        /// The middle, in 100 kHz, and carrier 0 with the way to the next, in kHz.
+        const MIDDLE: u32 = 18_896;
+        const FIRST: i32 = 1_897_344;
+        const NEXT: i32 = 1_728;
+        /// 10 ms, and from one recording to the next: goes through the frame in
+        /// steps of 0.25 ms, so that packets of up to 0.7 ms fit in somewhere.
+        const FRAME: u64 = TICKS / 100;
+        const HOP: u64 = TICKS / 4_000 * 19;
+        const COUNT: usize = 16_000;
+        const PART: usize = 16;
+        const GAP: usize = 3;
+        /// The shortest packet lasts 83 us, one of speech 368 or more.
+        const LEAST: usize = 60;
+        const FULL: f32 = (512 * 512 * PART) as f32;
+        #[derive(Clone, Copy)]
+        struct Bearer {
+            carrier: i32,
+            /// Start in the frame, in us.
+            at: u32,
+            long: u32,
+            count: u32,
+            power: u32,
+            /// Sum of the distances from the carrier, in kHz.
+            off: i32,
+            clipped: bool,
+        }
+        let half = |w: u32, up: u32| (w << up) as i32 >> 22;
+        let _ = write!(Usb, "\r\ndect: receive only, 1880 to 1900 MHz, gain {steps:?}\r\n");
+        self.tune(MIDDLE);
+        let mut step = steps[0];
+        self.receiver.gain(Some(step));
+        self.receiver.filter(FILTER);
+        let zero = clock();
+        let mut at = zero;
+        // `decode 10` reads control fields for 10 s; any other line ends this.
+        let (mut line, mut typed) = ([0u8; 16], 0);
+        'second: loop {
+            // One after the other, a second each, to compare weak and strong ones.
+            if steps[0] != steps[1] {
+                step = steps[(steps.iter().position(|&s| s == step).unwrap_or(0) + 1) % 3];
+                self.receiver.gain(Some(step));
+                let ready = clock() + TICKS / 200;
+                while clock() < ready {}
+            }
+            let mut bearers = [None::<Bearer>; 24];
+            let (mut windows, mut bursts, mut other, mut floor) = (0u32, 0u32, 0u32, u32::MAX);
+            let end = clock() + TICKS;
+            while clock() < end {
+                while let Some(byte) = Usb.poll() {
+                    if byte != b'\n' {
+                        if let Some(place) = line.get_mut(typed) {
+                            *place = byte;
+                            typed += 1;
+                        }
+                        continue;
+                    }
+                    let order = core::mem::take(&mut typed);
+                    let Some(digits) = line[..order].strip_prefix(b"decode ") else {
+                        let _ = write!(Usb, "\r\ndect: end\r\n");
+                        return;
+                    };
+                    let digits = digits.iter().take(3).filter(|c| c.is_ascii_digit());
+                    self.decode(step, digits.fold(0, |n, c| n * 10 + (c - b'0') as u32).clamp(1, 300));
+                    at = clock();
+                    continue 'second;
+                }
+                while at < clock() + 1_600 {
+                    at += HOP;
+                }
+                let Ok((started, words)) = self.receiver.record(at, COUNT) else { continue };
+                windows += 1;
+                let sum = words.iter().fold((0, 0), |s, &w| (s.0 + half(w, 22), s.1 + half(w, 12)));
+                let (i0, q0) = (sum.0 / COUNT as i32, sum.1 / COUNT as i32);
+                let mut power = [0u32; COUNT / PART];
+                for (p, part) in power.iter_mut().zip(words.chunks_exact(PART)) {
+                    *p = part.iter().map(|&w| ((half(w, 22) - i0).pow(2) + (half(w, 12) - q0).pow(2)) as u32).sum();
+                }
+                let quiet = power.chunks_exact(10).map(|ten| ten.iter().sum::<u32>() / 10).min().unwrap_or(0);
+                floor = floor.min(quiet);
+                // 9 dB above the quietest 10 us; at least two steps of the converter.
+                let limit = quiet.saturating_mul(8).max(PART as u32 * 8);
+                let mut us = 0;
+                while us < power.len() {
+                    if power[us] < limit {
+                        us += 1;
+                        continue;
+                    }
+                    let (from, mut to) = (us, us + 1);
+                    while us < power.len() && us < to + GAP {
+                        if power[us] >= limit / 2 {
+                            to = us + 1;
+                        }
+                        us += 1;
+                    }
+                    // Cut off by the recording: comes again at another place.
+                    if from == 0 || to == power.len() || to - from < LEAST {
+                        continue;
+                    }
+                    bursts += 1;
+                    let signal = &words[from * PART..to * PART];
+                    let mut turn = (0i64, 0i64);
+                    for two in signal.windows(2) {
+                        let (a, b) = (half(two[0], 22) - i0, half(two[0], 12) - q0);
+                        let (c, d) = (half(two[1], 22) - i0, half(two[1], 12) - q0);
+                        turn.0 += (a * c + b * d) as i64;
+                        // The imaginary part of a sample is the lower one.
+                            turn.1 += (b * c - a * d) as i64;
+                    }
+                    let khz = MIDDLE as i32 * 100
+                        + (nrwave::phy::math::angle(turn.0, turn.1) as i64 * 16_000 >> 32) as i32;
+                    let carrier = (FIRST - khz + NEXT / 2).div_euclid(NEXT);
+                    let off = khz - (FIRST - carrier * NEXT);
+                    if !(0..10).contains(&carrier) || off.abs() > 300 {
+                        other += 1;
+                        continue;
+                    }
+                    let phase = ((started - zero) % FRAME) as u32 / 16;
+                    let phase = (phase + from as u32) % 10_000;
+                    let long = (to - from) as u32;
+                    let mean = (power[from..to].iter().map(|&p| p as u64).sum::<u64>() / long as u64) as u32;
+                    let edge = |w: &u32| half(*w, 22).abs() > 508 || half(*w, 12).abs() > 508;
+                    let clipped = signal.iter().any(edge);
+                    let same = |b: &Bearer| {
+                        let apart = b.at.abs_diff(phase);
+                        b.carrier == carrier && apart.min(10_000 - apart) < 40 && b.long.abs_diff(long) < 40
+                    };
+                    if let Some(b) = bearers.iter_mut().flatten().find(|b| same(b)) {
+                        b.count += 1;
+                        b.power = b.power.max(mean);
+                        b.off += off;
+                        b.clipped |= clipped;
+                    } else if let Some(free) = bearers.iter_mut().find(|b| b.is_none()) {
+                        *free = Some(Bearer { carrier, at: phase, long, count: 1, power: mean, off, clipped });
+                    }
+                }
+            }
+            for b in bearers.iter().flatten() {
+                let _ = write!(
+                    Usb,
+                    "dect: c={} at={} us={} n={} top={:.1} off={} clip={}\r\n",
+                    b.carrier,
+                    b.at,
+                    b.long,
+                    b.count,
+                    decibels(b.power as f32 / FULL),
+                    b.off / b.count as i32,
+                    b.clipped as u8
+                );
+            }
+            let _ = write!(
+                Usb,
+                "dect: second gain={step} windows={windows} bursts={bursts} other={other} floor={:.1}\r\n",
+                decibels(floor as f32 / FULL)
+            );
+        }
+    }
+
+    /// Follows DECT packets for some `seconds` and reads their control fields,
+    /// not what they carry. Lists every message once, with how often it came,
+    /// and how many packets of each sender were lost.
+    #[inline(never)]
+    fn decode(&mut self, step: u8, seconds: u32) {
+        use dect_field::{Field, LEAD, SAMPLES, read};
+        const MIDDLE: u32 = 18_896;
+        const FRAME: u64 = TICKS / 100;
+        const COUNT: usize = 16_000;
+        const PART: usize = 16;
+        /// The search goes round the frame in 13 places, 7 of them at a time.
+        const PLACES: u64 = 13;
+        /// Frames after which a silent sender is given up.
+        const PATIENCE: u32 = 50;
+        #[derive(Clone, Copy)]
+        struct Track {
+            carrier: i32,
+            base: bool,
+            next: u64,
+            first: u32,
+            last: u32,
+            heard: u32,
+            lost: u32,
+            /// Not listened to, for lack of time.
+            skipped: u32,
+            silent: u32,
+            live: bool,
+        }
+        #[derive(Clone, Copy)]
+        struct Message {
+            track: u8,
+            bits: u64,
+            first: u32,
+            count: u32,
+        }
+        let half = |w: u32, up: u32| (w << up) as i32 >> 22;
+        let khz = |carrier: i32| 1_897_344 - carrier * 1_728 - MIDDLE as i32 * 100;
+        let _ = write!(Usb, "\r\ndecode: control fields only, {seconds} s\r\n");
+        self.tune(MIDDLE);
+        self.receiver.gain(Some(step));
+        self.receiver.filter(FILTER);
+        let mut tracks = [None::<Track>; 12];
+        let mut messages = [None::<Message>; 160];
+        let (mut full, mut searches, mut place) = (0u32, 0u32, 0u64);
+        let zero = clock();
+        let end = zero + seconds as u64 * TICKS;
+        let ms = |at: u64| (at.saturating_sub(zero) / (TICKS / 1_000)) as u32;
+        let mut searched = zero;
+        // Ticks: how often, all together, the longest. For a recording for one
+        // packet, reading it, a recording for the search, and looking through it.
+        let mut times = [(0u32, 0u64, 0u64); 4];
+        let mut took = |what: usize, from: u64| {
+            let t = clock() - from;
+            times[what] = (times[what].0 + 1, times[what].1 + t, times[what].2.max(t));
+        };
+        let mut note = |track: usize, field: &Field, at: u64| {
+            let same = |m: &&mut Message| m.track == track as u8 && m.bits == field.bits;
+            if let Some(m) = messages.iter_mut().flatten().find(same) {
+                m.count += 1;
+            } else if let Some(free) = messages.iter_mut().find(|m| m.is_none()) {
+                *free = Some(Message { track: track as u8, bits: field.bits, first: ms(at), count: 1 });
+            } else {
+                full += 1;
+            }
+        };
+        while clock() < end {
+            // Those whose time has passed.
+            let now = clock() + 1_600;
+            let mut soon: Option<usize> = None;
+            for i in 0..tracks.len() {
+                let Some(t) = tracks[i].as_mut().filter(|t| t.live) else { continue };
+                while t.next < now + LEAD as u64 {
+                    t.next += FRAME;
+                    t.skipped += 1;
+                }
+                let next = t.next;
+                if soon.is_none_or(|s| tracks[s].is_some_and(|s| next < s.next)) {
+                    soon = Some(i);
+                }
+            }
+            let talk = tracks.iter().flatten().any(|t| t.live && !t.base);
+            // With a phone on the air it comes first; without, look for one.
+            let search = soon.is_none() || !talk || clock() - searched > TICKS / 5;
+            if !search {
+                let i = soon.unwrap_or(0);
+                let Some(t) = tracks[i].as_mut() else { continue };
+                let Ok((started, words)) = self.receiver.record(t.next - LEAD as u64, SAMPLES) else { continue };
+                took(0, started);
+                let from = clock();
+                let field = read(words, khz(t.carrier), LEAD, 24);
+                took(1, from);
+                match field {
+                    Some(f) if f.base == t.base => {
+                        let at = started + f.start as u64;
+                        (t.heard, t.silent, t.last, t.next) = (t.heard + 1, 0, ms(at), at + FRAME);
+                        note(i, &f, at);
+                    }
+                    _ => {
+                        (t.lost, t.silent, t.next) = (t.lost + 1, t.silent + 1, t.next + FRAME);
+                        if t.silent > PATIENCE {
+                            // It was gone since then.
+                            (t.lost, t.live) = (t.lost - t.silent, false);
+                        }
+                    }
+                }
+                continue;
+            }
+            place = (place + 7) % PLACES;
+            let mut at = zero + (now - zero) / FRAME * FRAME + place * FRAME / PLACES;
+            if at < now {
+                at += FRAME;
+            }
+            // Meanwhile the ones that are known.
+            if let Some(i) = soon {
+                if let Some(t) = tracks[i].as_mut().filter(|t| t.next + 12_000 < at) {
+                    if let Ok((started, words)) = self.receiver.record(t.next - LEAD as u64, SAMPLES) {
+                        took(0, started);
+                let from = clock();
+                let field = read(words, khz(t.carrier), LEAD, 24);
+                took(1, from);
+                match field {
+                            Some(f) if f.base == t.base => {
+                                let at = started + f.start as u64;
+                                (t.heard, t.silent, t.last, t.next) = (t.heard + 1, 0, ms(at), at + FRAME);
+                                note(i, &f, at);
+                            }
+                            _ => {
+                                (t.lost, t.silent, t.next) = (t.lost + 1, t.silent + 1, t.next + FRAME);
+                                if t.silent > PATIENCE {
+                                    (t.lost, t.live) = (t.lost - t.silent, false);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            while at < clock() + 160 {
+                at += FRAME;
+            }
+            let Ok((started, words)) = self.receiver.record(at, COUNT) else { continue };
+            searched = clock();
+            took(2, started);
+            searches += 1;
+            let sum = words.iter().fold((0, 0), |s, &w| (s.0 + half(w, 22), s.1 + half(w, 12)));
+            let (i0, q0) = (sum.0 / COUNT as i32, sum.1 / COUNT as i32);
+            let mut power = [0u32; COUNT / PART];
+            for (p, part) in power.iter_mut().zip(words.chunks_exact(PART)) {
+                *p = part.iter().map(|&w| ((half(w, 22) - i0).pow(2) + (half(w, 12) - q0).pow(2)) as u32).sum();
+            }
+            let quiet = power.chunks_exact(10).map(|ten| ten.iter().sum::<u32>() / 10).min().unwrap_or(0);
+            let limit = quiet.saturating_mul(8).max(PART as u32 * 8);
+            let mut us = 0;
+            while us + 115 < power.len() {
+                if power[us] < limit {
+                    us += 1;
+                    continue;
+                }
+                let from = us;
+                let strong = power[from..from + 60].iter().filter(|&&p| p >= limit / 2).count();
+                if from == 0 || strong < 55 {
+                    // Under way already, or a short disturbance.
+                    us += 1;
+                    while from == 0 && us < power.len() && power[us] >= limit / 2 {
+                        us += 1;
+                    }
+                    continue;
+                }
+                let mut turn = (0i64, 0i64);
+                for two in words[from * PART..(from + 80) * PART].windows(2) {
+                    let (a, b) = (half(two[0], 22) - i0, half(two[0], 12) - q0);
+                    let (c, d) = (half(two[1], 22) - i0, half(two[1], 12) - q0);
+                    turn.0 += (a * c + b * d) as i64;
+                    // The imaginary part of a sample is the lower one.
+                            turn.1 += (b * c - a * d) as i64;
+                }
+                let off = (nrwave::phy::math::angle(turn.0, turn.1) as i64 * 16_000 >> 32) as i32;
+                let carrier = (khz(0) - off + 864).div_euclid(1_728);
+                // Some stations send 16 bits, 14 us, more before the packet.
+                let begin = (from * PART).saturating_sub(LEAD / 2);
+                if let Some(f) = read(&words[begin..], khz(carrier), from * PART - begin + 120, 240).filter(|_| (0..10).contains(&carrier)) {
+                    let at = started + (begin + f.start) as u64;
+                    let near = |t: &Track| {
+                        let apart = (at + FRAME).abs_diff(t.next) % FRAME;
+                        t.live && t.carrier == carrier && t.base == f.base && apart.min(FRAME - apart) < 800
+                    };
+                    let known = tracks.iter().position(|t| t.as_ref().is_some_and(near));
+                    let i = known.or_else(|| tracks.iter().position(|t| t.is_none()));
+                    if let Some(i) = i {
+                        let t = tracks[i].get_or_insert(Track {
+                            carrier,
+                            base: f.base,
+                            next: at + FRAME,
+                            first: ms(at),
+                            last: 0,
+                            heard: 0,
+                            lost: 0,
+                            skipped: 0,
+                            silent: 0,
+                            live: true,
+                        });
+                        (t.heard, t.silent, t.last, t.next) = (t.heard + 1, 0, ms(at), at + FRAME);
+                        note(i, &f, at);
+                    }
+                }
+                us = from + 90;
+                while us < power.len() && power[us] >= limit / 2 {
+                    us += 1;
+                }
+            }
+            took(3, searched);
+        }
+        for (i, t) in tracks.iter().enumerate() {
+            let Some(t) = t else { continue };
+            let _ = write!(
+                Usb,
+                "decode: track={i} c={} base={} first={} last={} heard={} lost={} skipped={}\r\n",
+                t.carrier, t.base as u8, t.first, t.last, t.heard, t.lost, t.skipped
+            );
+        }
+        for m in messages.iter().flatten() {
+            let _ = write!(Usb, "decode: msg={} first={} n={} bits={:012x}\r\n", m.track, m.first, m.count, m.bits);
+        }
+        for (name, (n, sum, most)) in ["record", "read", "record_search", "search"].iter().zip(times) {
+            let mean = sum as f32 / n.max(1) as f32 / 16.0;
+            let _ = write!(Usb, "decode: time={name} n={n} mean_us={mean:.1} max_us={:.1}\r\n", most as f32 / 16.0);
+        }
+        let _ = write!(Usb, "decode: done searches={searches} dropped={full}\r\n");
+    }
+
     /// Mean and highest power of 40 recordings of 0.5 ms, 7 ms apart.
     fn level(&mut self, name: &str, at: u32) {
         self.tune(at);
@@ -318,8 +846,8 @@ impl Scan {
     }
 
     /// Takes orders, a line each: `5g on` and `5g off`; `cal` compares
-    /// with a sender of known power; an empty one has the
-    /// list written at once. Returns whether this list ends here.
+    /// with a sender of known power; `geiger 28` counts signals above -28 dBFS;
+    /// an empty one has the list written at once. Returns whether this list ends here.
     fn ordered(&mut self, kind: Kind) -> bool {
         while let Some(byte) = Usb.poll() {
             let (line, n) = &mut self.order;
@@ -339,6 +867,43 @@ impl Scan {
                 }
                 b"link" | b"quit" => {
                     self.link = Some(n == 4 && line[0] == b'q');
+                    return true;
+                }
+                line if line.starts_with(b"geiger ") => {
+                    let digits = line[7..].iter().take(2).filter(|c| c.is_ascii_digit());
+                    self.geiger = Some(digits.fold(0, |n, c| n * 10 + (c - b'0') as u32));
+                    return true;
+                }
+                // `sweep 1500 3300 5`, and `whole` or `divided` behind it.
+                line if line.starts_with(b"sweep ") => {
+                    let mut words = core::str::from_utf8(&line[6..]).unwrap_or("").split(' ');
+                    let mut number = || words.next().and_then(|w| w.parse::<u32>().ok());
+                    if let (Some(first @ 1_000..), Some(last @ ..=4_000), Some(step @ 1..)) = (number(), number(), number()) {
+                        let divide = match words.next() {
+                            Some("whole") => Some(false),
+                            Some("divided") => Some(true),
+                            _ => None,
+                        };
+                        self.sweeps = Some((first, last, step as usize, divide));
+                        return true;
+                    }
+                }
+                line if line.starts_with(b"dectcall ") => {
+                    let digits = line[9..].iter().take(3).filter(|c| c.is_ascii_digit());
+                    self.dect_call = Some(digits.fold(0, |n, c| n * 10 + (c - b'0') as u32).clamp(1, 300));
+                    return true;
+                }
+                line if line.starts_with(b"dect ") => {
+                    // `dect 48`, or three steps: `dect 284868`.
+                    let two = |i: usize| match line.get(5 + 2 * i..7 + 2 * i) {
+                        Some(&[a @ b'0'..=b'9', b @ b'0'..=b'9']) => Some(((a - b'0') * 10 + b - b'0').clamp(20, GAIN)),
+                        _ => None,
+                    };
+                    let first = two(0).unwrap_or(48);
+                    self.dect = Some(match (two(1), two(2)) {
+                        (Some(b), Some(c)) => [first, b, c],
+                        _ => [first; 3],
+                    });
                     return true;
                 }
                 line if line.starts_with(b"set ") => {
@@ -372,7 +937,7 @@ impl Scan {
                     continue;
                 }
                 _ => {
-                    let _ = write!(Usb, "\r\nscan: orders are 5g on, 5g off, cal, or an empty line\r\n");
+                    let _ = write!(Usb, "\r\nscan: orders are 5g on, 5g off, cal, geiger DB, dect GAIN, or an empty line\r\n");
                     continue;
                 }
             }

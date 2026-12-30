@@ -284,10 +284,14 @@ impl Receiver {
 
     /// Tunes to `mhz` and `khz`, with the transmitter off. Tells `report`
     /// before every step.
-    pub fn tune(&mut self, mhz: u32, khz: i32, mut report: impl FnMut(&str)) {
+    pub fn tune(&mut self, mhz: u32, khz: i32, report: impl FnMut(&str)) {
         // The oscillator does not reach the lower bands by itself.
+        self.tune_by((mhz * 1_000) as i32 + khz < 2_210_000, mhz, khz, report);
+    }
+
+    /// The same, but the caller says whether the oscillator is divided by 6/5.
+    pub fn tune_by(&mut self, divide: bool, mhz: u32, khz: i32, mut report: impl FnMut(&str)) {
         let wanted = (mhz * 1_000) as i32 + khz;
-        let divide = wanted < 2_210_000;
         let own = if divide { wanted + (wanted + 2) / 5 } else { wanted };
         rom::divide(false);
         // SAFETY: the library is set up, and this is the only thread.
