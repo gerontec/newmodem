@@ -8,5 +8,7 @@ iqcap: iqcap.c libsx1302hal.so
 	$(CC) -O2 -Wall -Wextra -std=gnu99 -o $@ $< -L. -l:libsx1302hal.so
 libsx1302hal.so: stub.c
 	$(CC) -shared -fPIC -o $@ $<
+fetest: fetest.c libsx1302hal.so
+	$(CC) -O2 -Wall -Wextra -std=gnu99 -o $@ $< -L. -l:libsx1302hal.so
 clean:
-	rm -f iqcap libsx1302hal.so
+	rm -f iqcap fetest libsx1302hal.so

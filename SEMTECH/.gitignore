@@ -2,3 +2,5 @@ pico/target/
 *.uf2
 gateway/iqcap
 gateway/libsx1302hal.so
+gateway/fetest
+logs/
