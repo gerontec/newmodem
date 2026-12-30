@@ -319,6 +319,15 @@ impl Receiver {
         while start.elapsed() < Duration::from_millis(3) {}
     }
 
+    /// Goes to another frequency without measuring anything anew, and without the
+    /// divider: only for a step within the band.
+    #[allow(dead_code)] // Not for all programs.
+    pub fn step(&mut self, mhz: u32, khz: i32) {
+        let own = (mhz * 1_000) as i32 + khz;
+        // SAFETY: as in `tune_by`.
+        unsafe { set_rf_freq_offset(0, own as u32 / 1_000, own % 1_000) };
+    }
+
     /// Holds the gain at a step, or lets the hardware find it.
     pub fn gain(&mut self, step: Option<u8>) {
         HELD.store(step.map_or(0, |s| (s as u32) << 24 | 0b11 << 22), Ordering::Relaxed);

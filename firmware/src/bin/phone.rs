@@ -40,6 +40,10 @@ mod dect_field;
 mod dect_link;
 #[path = "../phone_scan.rs"]
 mod scan;
+#[path = "../classic.rs"]
+mod classic;
+#[path = "../hop.rs"]
+mod hop;
 #[path = "../shadow.rs"]
 mod shadow;
 #[path = "../usb.rs"]

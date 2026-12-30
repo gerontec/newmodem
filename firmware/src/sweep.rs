@@ -7,18 +7,19 @@ use crate::dect_field::turn;
 
 const POINTS: usize = 128;
 
-fn transform(x: &mut [(f32, f32); POINTS], table: &[(f32, f32); POINTS / 2]) {
-    for i in 0..POINTS {
-        let j = i.reverse_bits() >> (usize::BITS - POINTS.ilog2());
+/// `table` has half as many turns as there are points.
+pub fn transform<const N: usize>(x: &mut [(f32, f32); N], table: &[(f32, f32)]) {
+    for i in 0..N {
+        let j = i.reverse_bits() >> (usize::BITS - N.ilog2());
         if i < j {
             x.swap(i, j);
         }
     }
     let mut size = 2;
-    while size <= POINTS {
-        for from in (0..POINTS).step_by(size) {
+    while size <= N {
+        for from in (0..N).step_by(size) {
             for k in 0..size / 2 {
-                let ((a, b), (c, s)) = (x[from + k + size / 2], table[k * POINTS / size]);
+                let ((a, b), (c, s)) = (x[from + k + size / 2], table[k * N / size]);
                 let t = (a * c - b * s, a * s + b * c);
                 let u = x[from + k];
                 x[from + k] = (u.0 + t.0, u.1 + t.1);

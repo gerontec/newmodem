@@ -1,0 +1,18 @@
+# Copy this file to "config" and fill it in. "config" stays on your computer.
+
+# Bluetooth address of YOUR OWN speaker or receiver
+PEER=AA:BB:CC:DD:EE:FF
+# The name the speaker sees
+NAME=ESP32-S3
+# Sound file, anything ffmpeg can read; up to about 10 s fits in the default partition
+AUDIO=../voice/sentence.opus
+# How often it is played
+TIMES=3
+# SBC quality to start with, 10 to 53; it adapts to the link
+BITPOOL=23
+# How often a connection is tried, and the pause between two tries in seconds
+TRIES=10
+PAUSE=5
+# Serial port of the board, and the size of its flash memory
+PORT=/dev/ttyACM0
+FLASH=16MB

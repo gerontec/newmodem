@@ -1,0 +1,108 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index bfa29a4..22cad68 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -14,6 +14,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses semantic
+   doing, and `tools/profile.py` turns them into shares by part of the library, task, function or source line, and
+   compares two builds ([README](README.md#profiling-a-board)).
+ 
++- `CONFIG_SOFTBR_PEER_ENCRYPTION` (off by default) for speakers that ask for encryption themselves and fall silent when
++  the board starts it, such as the Pioneer X-HM36D.
++
+ ### Changed
+ - **Less processor load**, most of it because a packet's key stream is only made once the packet comes. Between an
+   ESP32-C3 and an ESP32-C6 the load of a C6 that receives music fell from 58 to 33 %, of a C3 that receives it from 58 to
+diff --git a/components/softbr_a2dp/CMakeLists.txt b/components/softbr_a2dp/CMakeLists.txt
+index e3cb260..aba1d78 100644
+--- a/components/softbr_a2dp/CMakeLists.txt
++++ b/components/softbr_a2dp/CMakeLists.txt
+@@ -109,7 +109,7 @@ softbr_features(
+     SOFTBR_WITH_AVRCP=SOFTBR_AVRCP SOFTBR_WITH_TRACK_INFO=SOFTBR_TRACK_INFO SOFTBR_WITH_BROWSING=SOFTBR_BROWSING
+     SOFTBR_WITH_COVER_ART=SOFTBR_COVER_ART
+     SOFTBR_WITH_SBC_INPUT=SOFTBR_SBC_INPUT SOFTBR_WITH_32K=SOFTBR_32K
+-    SOFTBR_WITH_AAC=SOFTBR_AAC
++    SOFTBR_WITH_AAC=SOFTBR_AAC SOFTBR_WITH_PEER_ENCRYPTION=SOFTBR_PEER_ENCRYPTION
+     SOFTBR_WITH_I2S=SOFTBR_I2S SOFTBR_WITH_USB_PCM=SOFTBR_USB_PCM SOFTBR_WITH_DIAG=SOFTBR_DIAG)
+ # The sizes of buffers and stacks (menu "Memory", softbr_memory.h): the standard ones without a definition
+ if(CONFIG_SOFTBR_MEMORY_LOW)
+diff --git a/components/softbr_a2dp/Kconfig b/components/softbr_a2dp/Kconfig
+index b009f3d..fecbc14 100644
+--- a/components/softbr_a2dp/Kconfig
++++ b/components/softbr_a2dp/Kconfig
+@@ -127,6 +127,15 @@ menu "BareTooth"
+                 somebody else. With all others the link is as without it. Off by default: it has not run with devices of
+                 other makes. The board gets another Bluetooth address with it: devices have to pair again.
+ 
++        config SOFTBR_PEER_ENCRYPTION
++            bool "Let the other device ask for encryption"
++            default n
++            help
++                For speakers that authenticate the board and ask for encryption themselves when the audio channel is
++                requested, and fall silent when the board has started it before (Pioneer X-HM36D). The board then
++                pairs, asks for the channel in clear and encrypts when it is told to; sound only goes over an
++                encrypted link. A device that never asks does not connect. Off: the board starts the encryption.
++
+         config SOFTBR_SNIFF
+             bool "Sniff mode while nothing plays"
+             default y
+diff --git a/components/softbr_a2dp/third_party/softbr/UPSTREAM.txt b/components/softbr_a2dp/third_party/softbr/UPSTREAM.txt
+index d3caefe..a8b4116 100644
+--- a/components/softbr_a2dp/third_party/softbr/UPSTREAM.txt
++++ b/components/softbr_a2dp/third_party/softbr/UPSTREAM.txt
+@@ -210,3 +210,8 @@ The end of a link, marked "local change": HCI_Disconnect sends LMP_detach and en
+ acknowledged it, after 200 ms at the latest (start_detach, br_i_detach_step in br_engine.c, called from br_slave.c too);
+ a peer's LMP_detach ends the link with its reason once it has had time to hear our acknowledgement. Upstream dropped the
+ link without a word. Test: run_detach in sim/sim_duplex.c.
++
++Encryption when the peripheral asks for it, marked "local change", off by default (SOFTBR_WITH_PEER_ENCRYPTION):
++begin_encryption_flow in btc_lmp.cpp ends the setup in clear, the peripheral's LMP_encryption_mode_req starts the
++encryption, and open_outgoing_chan in btc_l2cap_avdtp.cpp sends the request for a channel before that. Run on hardware
++with a Pioneer X-HM36D and an ESP32-S3; no host test.
+diff --git a/components/softbr_a2dp/third_party/softbr/br_ll/softbr_features.h b/components/softbr_a2dp/third_party/softbr/br_ll/softbr_features.h
+index 3dc51a7..0d6d919 100644
+--- a/components/softbr_a2dp/third_party/softbr/br_ll/softbr_features.h
++++ b/components/softbr_a2dp/third_party/softbr/br_ll/softbr_features.h
+@@ -51,6 +51,9 @@
+ #ifndef SOFTBR_WITH_SECURE_CONNECTIONS
+ #define SOFTBR_WITH_SECURE_CONNECTIONS 0 /* pair with P-256 and encrypt with AES-CCM, with devices that can; off by default */
+ #endif
++#ifndef SOFTBR_WITH_PEER_ENCRYPTION
++#define SOFTBR_WITH_PEER_ENCRYPTION 0 /* as the central, let the other device ask for encryption; off by default */
++#endif
+ #ifndef SOFTBR_WITH_SNIFF
+ #define SOFTBR_WITH_SNIFF 1      /* sniff mode: both devices meet only now and then while nothing plays */
+ #endif
+diff --git a/components/softbr_a2dp/third_party/softbr/p4_bt_classic/src/btc_l2cap_avdtp.cpp b/components/softbr_a2dp/third_party/softbr/p4_bt_classic/src/btc_l2cap_avdtp.cpp
+index 31d2842..5f81e65 100644
+--- a/components/softbr_a2dp/third_party/softbr/p4_bt_classic/src/btc_l2cap_avdtp.cpp
++++ b/components/softbr_a2dp/third_party/softbr/p4_bt_classic/src/btc_l2cap_avdtp.cpp
+@@ -329,7 +329,9 @@ static bool psm_allowed(const btc_upper_t *u, uint16_t psm)
+ 
+ static btc_l2cap_chan_t *open_outgoing_chan(btc_upper_t *u, uint16_t psm, btc_chan_role_t role)
+ {
+-    if (!psm_allowed(u, psm) || (!kAvrcp && psm == BTC_L2CAP_PSM_AVCTP) || (!kA2dp && psm == BTC_L2CAP_PSM_AVDTP)) {
++    /* Local change: with SOFTBR_WITH_PEER_ENCRYPTION the request for a channel goes out in clear, as it is what makes the
++     * peer ask for encryption. What the channel carries still waits for it (psm_allowed). */
++    if ((!SOFTBR_WITH_PEER_ENCRYPTION && !psm_allowed(u, psm)) || (!kAvrcp && psm == BTC_L2CAP_PSM_AVCTP) || (!kA2dp && psm == BTC_L2CAP_PSM_AVDTP)) {
+         return nullptr;
+     }
+     btc_l2cap_chan_t *existing = find_chan_by_role(u, role);
+diff --git a/components/softbr_a2dp/third_party/softbr/p4_bt_classic/src/btc_lmp.cpp b/components/softbr_a2dp/third_party/softbr/p4_bt_classic/src/btc_lmp.cpp
+index 5efb174..18d0e7e 100644
+--- a/components/softbr_a2dp/third_party/softbr/p4_bt_classic/src/btc_lmp.cpp
++++ b/components/softbr_a2dp/third_party/softbr/p4_bt_classic/src/btc_lmp.cpp
+@@ -1023,6 +1023,14 @@ static void begin_encryption_flow(btc_lmp_t *lmp)
+     if (lmp->enc_started || is_periph(lmp)) {
+         return;
+     }
++#if SOFTBR_WITH_PEER_ENCRYPTION
++    /* Local change: some speakers authenticate us and ask for encryption themselves once the audio channel is requested.
++     * The setup ends here in clear, and their LMP_encryption_mode_req starts the encryption (see that case). */
++    if (!lmp->setup_finished && !sc_link(lmp)) {
++        finish_setup(lmp, true, 0u);
++        return;
++    }
++#endif
+     lmp->enc_started = true;
+     uint8_t p[2] = { (uint8_t)((LMP_ENCRYPTION_MODE_REQ << 1) | my_init_tid(lmp)), 1u };
+     tx_pdu(lmp, p, 2u);

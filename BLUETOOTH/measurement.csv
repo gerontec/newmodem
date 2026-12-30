@@ -1,0 +1,7 @@
+run,firmware,seconds_to_connect,audio_packets,lost,underruns,sbc_bitpool_start,sbc_bitpool_end,busy_percent,repeated,acknowledged,encrypted
+1,experiment,5.0,1027,0,0,23,31,65,722,2705,yes
+2,cleaned up,5.0,1027,0,0,23,31,73,921,2738,yes
+3,cleaned up,9.6,953,0,0,23,31,63,541,2703,yes
+4,cleaned up,7.1,953,0,0,23,31,67,568,2706,yes
+5,pull request,8.3,1027,0,0,23,31,62,616,2750,yes
+6,pull request,15.4,1027,0,0,23,31,65,626,2750,yes

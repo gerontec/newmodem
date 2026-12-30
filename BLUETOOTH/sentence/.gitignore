@@ -1,0 +1,7 @@
+/config
+/sdkconfig
+/sdkconfig.local
+/sdkconfig.old
+/main/sentence.pcm
+/build/
+/baretooth/

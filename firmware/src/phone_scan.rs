@@ -17,6 +17,8 @@ use crate::dect_field;
 mod dect_phone;
 #[path = "sweep.rs"]
 mod sweep;
+#[path = "bluetooth.rs"]
+mod bluetooth;
 
 /// A band: first and last frequency at which cells send, number of the first
 /// LTE channel, all in 100 kHz, and its own number.
@@ -118,6 +120,10 @@ struct Scan {
     dect_call: Option<u32>,
     /// Or to try how far the radio can be tuned.
     sweeps: Option<(u32, u32, usize, Option<bool>)>,
+    /// Or to listen to a Bluetooth connection.
+    blue: Option<bluetooth::Order>,
+    /// Or to call a Bluetooth device of our own.
+    ring: Option<bluetooth::Call>,
     settings: crate::link::Settings,
     /// The receiver's for the link, as it is now.
     gain: u8,
@@ -159,6 +165,8 @@ pub fn run(
         dect: None,
         dect_call: None,
         sweeps: None,
+        blue: None,
+        ring: None,
         settings: crate::link::Settings::new(),
         gain: GAIN,
         khz: 0,
@@ -181,6 +189,16 @@ pub fn run(
         }
         if let Some(below) = scan.geiger.take() {
             scan.geiger(below);
+        }
+        if let Some(order) = scan.ring.take() {
+            match order.join {
+                Some(spoil) if order.link => scan.lead(order, spoil),
+                Some(spoil) => scan.join(order, spoil),
+                None => scan.call(order),
+            }
+        }
+        if let Some(order) = scan.blue.take() {
+            scan.bluetooth(order);
         }
         if let Some((first, last, step, divide)) = scan.sweeps.take() {
             scan.sweep(first, last, step, divide);
@@ -873,6 +891,33 @@ impl Scan {
                     let digits = line[7..].iter().take(2).filter(|c| c.is_ascii_digit());
                     self.geiger = Some(digits.fold(0, |n, c| n * 10 + (c - b'0') as u32));
                     return true;
+                }
+                // `btcall 45 70`, the word and the address, both hexadecimal.
+                line if line.starts_with(b"btcall ") => {
+                    let mut parts = core::str::from_utf8(&line[7..]).unwrap_or("").split(' ');
+                    let mut number = || parts.next().and_then(|w| w.parse::<u32>().ok());
+                    if let (Some(seconds @ 1..=300), Some(gain @ 20..=78)) = (number(), number()) {
+                        let mut hex = || parts.next().and_then(|w| u64::from_str_radix(w, 16).ok());
+                        if let (Some(word), Some(address)) = (hex(), hex()) {
+                            let what = parts.next();
+                            let (join, link) = (what.map(|w| w.ends_with("spoil")), what.is_some_and(|w| w.starts_with("link") || w.starts_with("hold")));
+                            let hold = what.is_some_and(|w| w.starts_with("hold"));
+                            self.ring = Some(bluetooth::Call { seconds, gain: gain as u8, word, address: address as u32, join, link, hold });
+                            return true;
+                        }
+                    }
+                }
+                // `bt 100 48` and three words of 16 hexadecimal digits.
+                line if line.starts_with(b"bt ") => {
+                    let mut parts = core::str::from_utf8(&line[3..]).unwrap_or("").split(' ');
+                    let mut number = || parts.next().and_then(|w| w.parse::<u32>().ok());
+                    if let (Some(seconds @ 1..=300), Some(gain @ 20..=78)) = (number(), number()) {
+                        let words = core::array::from_fn(|_| parts.next().and_then(|w| u64::from_str_radix(w, 16).ok()).unwrap_or(0));
+                        if !words.contains(&0) {
+                            self.blue = Some(bluetooth::Order { seconds, gain: gain as u8, words });
+                            return true;
+                        }
+                    }
                 }
                 // `sweep 1500 3300 5`, and `whole` or `divided` behind it.
                 line if line.starts_with(b"sweep ") => {
