@@ -17,7 +17,7 @@ pub struct Position {
     pub kind: &'static str,
     pub lat: f64,
     pub lon: f64,
-    pub alt_m: i32,
+    pub alt_m: Option<i32>,
     pub speed_kmh: f64,
     pub track_deg: f64,
     pub climb_ms: Option<f64>,
@@ -141,7 +141,7 @@ fn adsl(d: &[u8]) -> Packet {
         },
         lat: (s24(p) >> 1) as f64 * 360.0 / 4_294_967_296.0,
         lon: s24(&p[3..]) as f64 * 360.0 / 4_294_967_296.0,
-        alt_m: ranges((p[8] as u32 & 0x3F) << 8 | p[7] as u32, 12) as i32 - 320,
+        alt_m: Some(ranges((p[8] as u32 & 0x3F) << 8 | p[7] as u32, 12) as i32 - 320),
         speed_kmh: ranges(p[6] as u32, 6) as f64 * 0.25 * 3.6,
         track_deg: ((p[10] as u32) << 1 | p[9] as u32 >> 7) as f64 * 360.0 / 512.0,
         climb_ms: (climb != 0x100).then_some(if climb & 0x100 != 0 { -c } else { c }),
@@ -180,7 +180,7 @@ fn ogn(d: &[u8]) -> Packet {
         },
         lat: (s24(p[0]) * 8 + 4) as f64 / 600_000.0,
         lon: (s24(p[1]) * 16 + 8) as f64 / 600_000.0,
-        alt_m: ranges(p[2] & 0x3FFF, 12) as i32,
+        alt_m: Some(ranges(p[2] & 0x3FFF, 12) as i32),
         speed_kmh: ranges(p[2] >> 14 & 0x3FF, 8) as f64 * 0.1 * 3.6,
         track_deg: (p[3] & 0x3FF) as f64 * 360.0 / 1024.0,
         climb_ms: (climb != 0x100).then_some(if climb & 0x100 != 0 { -c } else { c }),
@@ -198,6 +198,53 @@ fn ogn(d: &[u8]) -> Packet {
             m
         },
     })
+}
+
+/// FANET, the radio network of paragliders. `d` is the whole packet; the receiver has
+/// tested its checksum. Format: github.com/3s1d/fanet-stm32, protocol.md
+pub fn fanet(d: &[u8]) -> Option<Packet> {
+    let head = *d.first()?;
+    let address = (*d.get(1)? as u32) << 16 | (*d.get(3)? as u32) << 8 | *d.get(2)? as u32;
+    let mut at = 4;
+    if head & 0x80 != 0 {
+        let ext = *d.get(4)?;
+        at += 1 + if ext & 0x20 != 0 { 3 } else { 0 } + if ext & 0x10 != 0 { 4 } else { 0 };
+    }
+    let p = d.get(at..)?;
+    let kind = head & 0x3F;
+    if !matches!((kind, p.len()), (1, 11..) | (7, 7..)) { return Some(Packet::Other { system: "FANET", address }); }
+    let s24 = |x: &[u8]| (i32::from_le_bytes([0, x[0], x[1], x[2]]) >> 8) as f64;
+    let (lat, lon) = (s24(p) / 93206.0, s24(&p[3..]) / 46603.0);
+    if lat.abs() > 90.0 || lon.abs() > 180.0 || (lat == 0.0 && lon == 0.0) { return Some(Packet::Other { system: "FANET", address }); }
+    let relay = ("relay", (head >> 6 & 1) as f64);
+    // The pilot decides whether others may show the position ("online tracking")
+    let hide = |online: bool| ("stealth", !online as u8 as f64);
+    // 7 bits with sign, and a bit for a larger step
+    let signed = |b: u8, step: f64| ((b << 1) as i8 >> 1) as f64 * if b & 0x80 != 0 { step } else { 1.0 };
+    if kind == 7 {
+        let state = p[6] >> 4;
+        return Some(Packet::Position(Position {
+            system: "FANET", address, lat, lon, alt_m: None, speed_kmh: 0.0, track_deg: 0.0, climb_ms: None,
+            kind: match state {
+                1 => "walking", 2 => "vehicle", 3 => "bike", 4 => "boat", 8 => "needs a ride", 9 => "landed well",
+                12 => "needs technician", 13 => "needs medical help", 14 | 15 => "distress call", _ => "on the ground",
+            },
+            more: vec![relay, hide(p[6] & 1 == 1), ("flight_state", 1.0), ("emergency", if state >= 12 { state as f64 } else { 0.0 })],
+        }));
+    }
+    let t = u16::from_le_bytes([p[6], p[7]]);
+    let mut more = vec![relay, hide(t >> 15 == 1), ("flight_state", 2.0)];
+    if let Some(b) = p.get(11) { more.push(("turn_dps", signed(*b, 4.0) * 0.25)); }
+    if let Some(b) = p.get(12) { more.push(("baro_diff_m", signed(*b, 4.0))); }
+    Some(Packet::Position(Position {
+        system: "FANET", address, lat, lon,
+        kind: ["unknown", "paraglider", "hang glider", "balloon", "glider", "aeroplane", "helicopter", "drone"][(t >> 12 & 7) as usize],
+        alt_m: Some((t & 0x7FF) as i32 * if t >> 11 & 1 == 1 { 4 } else { 1 }),
+        speed_kmh: (p[8] & 0x7F) as f64 * 0.5 * if p[8] & 0x80 != 0 { 5.0 } else { 1.0 },
+        climb_ms: Some(signed(p[9], 5.0) * 0.1),
+        track_deg: p[10] as f64 * 360.0 / 256.0,
+        more,
+    }))
 }
 
 /// Number with a step that doubles in each of four ranges.
@@ -259,10 +306,30 @@ mod tests {
         let mut c = chips(&d);
         c[9] ^= 0x40; // one wrong chip must be repaired
         let Some(Packet::Position(p)) = decode("ADSL", &c) else { panic!() };
-        assert_eq!((p.address, p.kind, p.alt_m, p.track_deg, p.climb_ms), (0x3D1234, "glider", 1500, 90.0, Some(-2.0)));
+        assert_eq!((p.address, p.kind, p.alt_m, p.track_deg, p.climb_ms), (0x3D1234, "glider", Some(1500), 90.0, Some(-2.0)));
         assert!((p.lat - 47.5).abs() < 2e-5 && (p.lon - 11.25).abs() < 3e-5 && (p.speed_kmh - 90.0).abs() < 1.0, "{p:?}");
         c[20] ^= 0xC0; // a wrong bit must be refused
         assert_eq!(decode("ADSL", &c), None);
+    }
+
+    #[test]
+    fn fanet_position() {
+        // Paraglider 11:431F, 47.5 N 11.25 E, 2400 m, 36 km/h, -1.2 m/s, 90 degrees, shown online
+        let (lat, lon) = ((47.5f64 * 93206.0) as i32, (11.25f64 * 46603.0) as i32);
+        let t: u16 = 1 << 15 | 1 << 12 | 1 << 11 | 600;
+        let mut d = vec![0x01, 0x11, 0x1F, 0x43];
+        d.extend(&lat.to_le_bytes()[..3]);
+        d.extend(&lon.to_le_bytes()[..3]);
+        d.extend(t.to_le_bytes());
+        d.extend([72, (-12i8 as u8) & 0x7F, 64]);
+        let Some(Packet::Position(p)) = fanet(&d) else { panic!() };
+        assert_eq!((p.address, p.kind, p.alt_m, p.speed_kmh, p.track_deg), (0x11431F, "paraglider", Some(2400), 36.0, 90.0));
+        assert!((p.lat - 47.5).abs() < 2e-5 && (p.lon - 11.25).abs() < 3e-5 && (p.climb_ms.unwrap() + 1.2).abs() < 1e-9);
+        assert!(p.more.contains(&("stealth", 0.0)));
+        d[11] &= 0x7F; // the pilot does not want to be shown
+        let Some(Packet::Position(p)) = fanet(&d) else { panic!() };
+        assert!(p.more.contains(&("stealth", 1.0)));
+        for n in 0..d.len() { fanet(&d[..n]); } // short packets must not stop the program
     }
 
     #[test]

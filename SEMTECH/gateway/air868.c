@@ -12,7 +12,11 @@
  *
  * All lines also go to port 1704 of that server, for the service in ../air.
  *
- * Output, as from the Pico: PK name kHz dBm hex.   usage: air868 [EUI HOST]
+ * With "fanet", the LoRa service receiver is shared: in daylight it changes every
+ * 3.9 s between its normal channel and FANET, the radio network of paragliders
+ * (868.2 MHz, SF7, 250 kHz, sync word F1). At night it stays on its normal channel.
+ *
+ * Output, as from the Pico: PK name kHz dBm hex.   usage: air868 [EUI HOST [fanet]]
  */
 #include <arpa/inet.h>
 #include <stdarg.h>
@@ -47,6 +51,42 @@ static const struct { const char *name; uint8_t tail[6]; } KIND[] = {
 static const struct { int hz, kind; } PLAN[] = {
     {868200000, 0}, {868400000, 0}, {868200000, 1}, {868400000, 1}, {868200000, 2}, {868400000, 2},
 };
+
+/* The registers of the service receiver that differ, with their values for FANET.
+ * Those for the normal channel are read from the chip at the start. */
+enum { SERVICE_ENABLE = 15 };
+static struct { int reg, fanet; int32_t normal; } SHARE[] = {
+    {846, (-300000 * 32 / 15625) >> 8 & 0x1F, 0}, {847, (-300000 * 32 / 15625) & 0xFF, 0}, {848, 1, 0}, /* 868.2 MHz */
+    {900, 5, 0}, {901, 7, 0}, {903, 0, 0},        /* bandwidth, spreading factor, low data rate */
+    {932, 30 - 32, 0}, {933, 2, 0},               /* sync word F1; 5 bits with sign */
+    {946, 6, 0}, {947, 0, 0},                     /* fine timing, as Semtech's library for SF7 */
+    {955, 2408 >> 8, 0}, {956, 2408 & 0xFF, 0}, {957, 3, 0}, /* frequency to time drift */
+};
+enum { SHARED = sizeof SHARE / sizeof *SHARE };
+static bool fanet;
+
+static void share(bool on)
+{
+    if (on == fanet) return;
+    lgw_reg_w(SERVICE_ENABLE, 0);
+    for (int i = 0; i < SHARED; i++) lgw_reg_w(SHARE[i].reg, on ? SHARE[i].fanet : SHARE[i].normal);
+    lgw_reg_w(SERVICE_ENABLE, 1);
+    for (int i = 0; i < SHARED; i++) {
+        int32_t v = -1, want = on ? SHARE[i].fanet : SHARE[i].normal;
+        lgw_reg_r(SHARE[i].reg, &v);
+        if (v != want) fprintf(stderr, "register %d is %d, not %d\n", SHARE[i].reg, (int)v, (int)want);
+    }
+    fanet = on;
+}
+
+/* Hours in UTC between which paragliders fly in central Europe, by month */
+static bool flying_hours(void)
+{
+    static const uint8_t H[12][2] = {{7, 16}, {6, 17}, {5, 18}, {4, 19}, {3, 19}, {3, 20}, {3, 20}, {4, 19}, {4, 18}, {5, 17}, {6, 16}, {7, 16}};
+    time_t now = time(NULL);
+    struct tm *t = gmtime(&now);
+    return t->tm_hour >= H[t->tm_mon][0] && t->tm_hour < H[t->tm_mon][1];
+}
 
 static long ms(void)
 {
@@ -83,7 +123,7 @@ static void listen_to(int hz, int kind)
     lgw_reg_w(FSK_ENABLE, 1);
 }
 
-static int sock = -1, received, passed;
+static int sock = -1, received, passed, paragliders;
 static uint8_t eui[8];
 static struct sockaddr_in server;
 
@@ -110,7 +150,7 @@ static FILE *out;
 /* A line for people and for the service that evaluates the aircraft */
 static void say(const char *format, ...)
 {
-    char m[512];
+    char m[640];
     va_list a;
     va_start(a, format);
     vsnprintf(m, sizeof m, format, a);
@@ -167,6 +207,14 @@ static void lora(const uint8_t *p)
     char data[360], json[1024];
     if (chan > SERVICE || !len) return;
     if (chan == SERVICE) lgw_reg_r(SERVICE_BW, &bw);
+    if (chan == SERVICE && sf == 7 && fanet) { /* not for the LoRaWAN server */
+        char x[2 * 255 + 1];
+        if (crc != 1) return;
+        for (int i = 0; i < len; i++) sprintf(x + 2 * i, "%02X", d[i]);
+        say("PK FANET 868200 %d %s", t[3] - 215, x);
+        paragliders++;
+        return;
+    }
     int n = 0;
     for (int i = 0; i < len; i += 3) {
         uint32_t v = d[i] << 16 | (i + 1 < len ? d[i + 1] << 8 : 0) | (i + 2 < len ? d[i + 2] : 0);
@@ -221,15 +269,19 @@ int main(int argc, char **argv)
     out = fdopen(dup(1), "w");
     dup2(2, 1); /* the library prints to standard output */
     setvbuf(out, NULL, _IOLBF, 0);
-    if (argc == 3 && !open_server(argv[1], argv[2])) { fprintf(stderr, "bad EUI or address\n"); return 2; }
+    if (argc >= 3 && !open_server(argv[1], argv[2])) { fprintf(stderr, "bad EUI or address\n"); return 2; }
     if (lgw_connect(0, "/dev/spidev1.0")) { fprintf(stderr, "no concentrator\n"); return 1; }
     if (configure()) { fprintf(stderr, "FSK receiver not configured\n"); return 1; }
     for (int c = 0; c <= SERVICE; c++) fprintf(out, "%s%.1f", c ? " " : "LoRa receivers in kHz: ", khz(c));
     fprintf(out, "\n");
+    bool shared = argc == 4 && !strcmp(argv[3], "fanet");
+    for (int i = 0; i < SHARED; i++) lgw_reg_r(SHARE[i].reg, &SHARE[i].normal);
     long last = ms();
     for (;;) {
         int found[3] = {0, 0, 0}, others = 0, broken = 0;
+        paragliders = 0;
         for (unsigned p = 0; p < sizeof PLAN / sizeof *PLAN; p++) {
+            share(shared && p >= 3 && flying_hours());
             listen_to(PLAN[p].hz, PLAN[p].kind);
             fetch(b, sizeof b); /* left over from the previous frequency */
             for (long t = ms(); ms() - t < DWELL_MS; usleep(20000)) {
@@ -256,8 +308,8 @@ int main(int argc, char **argv)
                 }
             }
         }
-        say("alive: sync words FLARM %d, ADS-L %d, OGN %d; LoRa %d, broken %d",
-                found[0], found[1], found[2], others, broken);
+        say("alive: sync words FLARM %d, ADS-L %d, OGN %d; FANET %s %d, LoRa %d, broken %d",
+                found[0], found[1], found[2], fanet ? "on" : "off", paragliders, others - paragliders, broken);
         if (sock >= 0 && ms() - last > 30000) { last = ms(); status(); }
     }
 }

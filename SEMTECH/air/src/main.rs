@@ -5,13 +5,14 @@
 //!                 service: takes the lines of the roof gateway from UDP port 1704, writes
 //!                 them to the MariaDB table lora_airplain, compares them with public flight
 //!                 data and shows a report on http port 8097. LAT,LON: the receiver
+mod api;
 mod decode;
 mod map;
 mod parity;
 mod net;
 mod serve;
 
-use decode::{decode, Packet};
+use decode::{decode, fanet, Packet};
 use std::{fs::File, io::{stdin, BufRead, BufReader, Read}, process::Command};
 
 fn time() -> String {
@@ -32,7 +33,7 @@ fn parse(line: &str) -> Option<Heard> {
     Some(Heard {
         mhz: khz.parse::<f64>().ok()? / 1000.0,
         dbm: dbm.parse().ok()?,
-        packet: decode(name, hex(data)?.get(6..)?)?,
+        packet: if name == "FANET" { fanet(&hex(data)?)? } else { decode(name, hex(data)?.get(6..)?)? },
     })
 }
 
@@ -41,8 +42,8 @@ fn show(h: &Heard) -> String {
     match &h.packet {
         Packet::Flarm { address } => format!("FLARM  {head}  {address:06X}, checksum correct, content encrypted"),
         Packet::Other { system, address } => format!("{system:<6} {head}  {address:06X}  no position in this packet"),
-        Packet::Position(p) => format!("{:<6} {head}  {:06X} {}  {:.5} {:.5}  {} m  {:.0} km/h  {:.0} deg{}",
-            p.system, p.address, p.kind, p.lat, p.lon, p.alt_m, p.speed_kmh, p.track_deg,
+        Packet::Position(p) => format!("{:<6} {head}  {:06X} {}  {:.5} {:.5}  {}  {:.0} km/h  {:.0} deg{}",
+            p.system, p.address, p.kind, p.lat, p.lon, p.alt_m.map_or("on the ground".into(), |a| format!("{a} m")), p.speed_kmh, p.track_deg,
             p.climb_ms.map(|c| format!("  {c:+.1} m/s")).unwrap_or_default()),
     }
 }

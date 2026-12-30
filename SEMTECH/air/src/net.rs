@@ -3,9 +3,12 @@
 use std::{collections::{HashMap, HashSet, VecDeque}, io::{BufRead, BufReader, Write}, net::TcpStream, process::Command, sync::Mutex, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone)]
-pub struct Fix { pub t: f64, pub source: &'static str, pub name: String, pub model: String, pub lat: f64, pub lon: f64, pub alt_m: f64, pub kmh: f64, pub track: f64,
+pub struct Fix { pub t: f64, pub source: &'static str, pub name: String, pub model: String, pub lat: f64, pub lon: f64, pub alt_m: f64, pub kmh: f64, pub track: f64, pub kind: &'static str,
     /// Heard by OGN on 868 MHz, so we could have heard it too
     pub on_868: bool }
+
+/// The source of positions from our own receiver: not for comparison
+pub const OURS: &str = "antenna";
 
 type Tracks = HashMap<u32, VecDeque<Fix>>;
 pub static TRACKS: Mutex<Option<Tracks>> = Mutex::new(None);
@@ -22,7 +25,7 @@ fn curl(url: &str) -> Option<Vec<u8>> {
     o.status.success().then_some(o.stdout)
 }
 
-fn add(address: u32, f: Fix) {
+pub fn add(address: u32, f: Fix) {
     let mut g = TRACKS.lock().unwrap();
     let t = g.get_or_insert_with(HashMap::new);
     let q = t.entry(address).or_default();
@@ -34,7 +37,7 @@ fn add(address: u32, f: Fix) {
 /// The report closest in time, moved along its track to the time t.
 pub fn at(address: u32, t: f64) -> Option<(Fix, f64)> {
     let g = TRACKS.lock().unwrap();
-    let mut f = g.as_ref()?.get(&address)?.iter().min_by(|a, b| (a.t - t).abs().total_cmp(&(b.t - t).abs()))?.clone();
+    let mut f = g.as_ref()?.get(&address)?.iter().filter(|f| f.source != OURS).min_by(|a, b| (a.t - t).abs().total_cmp(&(b.t - t).abs()))?.clone();
     let dt = t - f.t;
     if dt.abs() > 60.0 { return None; }
     let km = f.kmh * dt / 3600.0;
@@ -51,7 +54,26 @@ pub fn flying(t: f64) -> Vec<(u32, Fix)> {
     }).collect()
 }
 
-/// adsb.lol, asked only while we hear aircraft.
+/// The newest report of every aircraft in the air, at most a minute old.
+pub fn everything(t: f64) -> Vec<(u32, Fix)> {
+    TRACKS.lock().unwrap().iter().flatten().filter_map(|(a, q)| {
+        let f = q.iter().max_by(|a, b| a.t.total_cmp(&b.t))?;
+        // Paragliders can stand still in the wind; the ones on the ground are not wanted
+        let slow = matches!(f.kind, "paraglider" | "hang glider" | "balloon" | "helicopter");
+        (t - f.t < 60.0 && (f.kmh > 20.0 || slow && f.kmh > 3.0)).then(|| {
+            let mut f = f.clone();
+            // Name and type can be in an older report
+            for o in q.iter().rev() {
+                if f.name.is_empty() { f.name = o.name.clone(); }
+                if f.model.is_empty() { f.model = o.model.clone(); }
+                if f.kind.is_empty() { f.kind = o.kind; }
+            }
+            (*a, f)
+        })
+    }).collect()
+}
+
+/// adsb.lol, asked only while we hear aircraft or somebody looks at the map.
 pub fn ask_adsb(home: (f64, f64)) {
     // Town, not house: two decimals are enough
     let url = format!("https://api.adsb.lol/v2/point/{:.2}/{:.2}/60", home.0, home.1);
@@ -62,7 +84,7 @@ pub fn ask_adsb(home: (f64, f64)) {
         let (Some(Ok(id)), Some(lat), Some(lon)) = (a["hex"].as_str().map(|h| u32::from_str_radix(h, 16)), n("lat"), n("lon")) else { continue };
         let s = |k: &str| clean(a[k].as_str().unwrap_or(""));
         add(id, Fix { t: t - n("seen_pos").unwrap_or(0.0), source: "adsb.lol", name: if s("r").is_empty() { s("flight") } else { s("r") }, model: s("t"),
-            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0), on_868: false });
+            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0), kind: "", on_868: false });
     }
 }
 
@@ -83,6 +105,9 @@ fn devices() -> Option<(HashMap<u32, (String, String)>, HashSet<u32>)> {
 fn aprs(l: &str) -> Option<(u32, Fix)> {
     let p = l.split_once(":/")?.1;
     let id = u32::from_str_radix(l.split(" id").nth(1)?.get(2..8)?, 16).ok()?;
+    // Bits 7 and 6: the owner does not want to be shown or tracked
+    let flags = u8::from_str_radix(l.split(" id").nth(1)?.get(..2)?, 16).ok()?;
+    if flags & 0xC0 != 0 { return None; }
     let n = |a: usize, b: usize| p.get(a..b)?.trim().parse::<f64>().ok();
     if p.get(6..7)? != "h" { return None; }
     let w = p.split_once("!W").and_then(|x| x.1.get(..2)).unwrap_or("00");
@@ -96,6 +121,7 @@ fn aprs(l: &str) -> Option<(u32, Fix)> {
         lat: if p.get(14..15)? == "S" { -lat } else { lat }, lon: if p.get(24..25)? == "W" { -lon } else { lon },
         alt_m: p.split_once("/A=")?.1.get(..6)?.parse::<f64>().ok()? * 0.3048,
         kmh: n(30, 33).unwrap_or(0.0) * 1.852, track: n(26, 29).unwrap_or(0.0),
+        kind: ["", "glider", "tow plane", "helicopter", "skydiver", "drop plane", "hang glider", "paraglider", "aeroplane", "jet", "", "balloon", "airship", "drone", "", "fixed object"][(flags >> 2 & 15) as usize],
         on_868: l.split_once('>').is_some_and(|x| ["OGFLR", "OGNTRK", "OGADSL"].iter().any(|s| x.1.starts_with(s))) }))
 }
 

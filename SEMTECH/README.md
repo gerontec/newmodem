@@ -1,9 +1,9 @@
 # Listening to aircraft with Semtech LoRa chips
 
-Receive only. An SX1302 LoRaWAN gateway on the roof receives light aircraft on 868 MHz (FLARM, ADS-L, OGN)
+Receive only. An SX1302 LoRaWAN gateway on the roof receives light aircraft on 868 MHz (FLARM, ADS-L, OGN, FANET)
 and LoRaWAN at the same time, with our own program. In 10 minutes it received 81 FLARM packets with a correct
-checksum. FLARM content is encrypted and is not decrypted here; ADS-L and OGN positions are decoded, but none
-has arrived yet.
+checksum. FLARM content is encrypted and is not decrypted here; ADS-L, OGN and FANET (paragliders)
+positions are decoded, but none has arrived yet.
 
 On 1090 MHz the LoRa chips failed: an SX1262 on a Raspberry Pi Pico hears aircraft transponders there, 130 MHz
 above its data sheet limit, but is about ten times too slow to read them. The gateway is deaf on 1090 MHz.
@@ -14,14 +14,15 @@ above its data sheet limit, but is about ten times too slow to read them. The ga
 |---|---|
 | `pico/` | Rust firmware for the Waveshare Pico-LoRa-SX1262: FLARM, ADS-L and OGN packets on 868.2 and 868.4 MHz, burst counter for any frequency up to 1300 MHz |
 | `gateway/` | `iqcap`, raw samples from the SX1302 in a Dragino DLOS8N, with a script to evaluate them |
-| `gateway/air868.*` | Program for the gateway: light aircraft and LoRaWAN at the same time, receive only |
-| `air/` | Rust program for the computer: checks and decodes the packets, writes them to MariaDB, compares them with public flight data, shows a report and a map of the reception |
+| `gateway/air868.*` | Program for the gateway: light aircraft and LoRaWAN at the same time, receive only. With `fanet`, the LoRa service receiver is shared between its normal channel and FANET in daylight |
+| `air/` | Rust program for the computer: checks and decodes the packets, writes them to MariaDB, compares them with public flight data, shows a report and a map of the reception, and answers a JSON API (`openapi.json`) |
 | `watch.py` | Logs both receivers for hours |
 | `pico-overflight.csv` | Burst counts while an aircraft passed |
 | `pico-1090.csv` | The burst counts, 10 s per run |
 
-**Never send on 1030 or 1090 MHz, and never send FLARM or ADS-L packets with invented positions.** Collision
+**Never send on 1030 or 1090 MHz, and never send FLARM, ADS-L or FANET packets with invented positions.** Collision
 warning systems and pilots rely on them.
 
 Thanks to [SoftRF](https://github.com/lyusupov/SoftRF) for the radio settings of the 868 MHz systems and to
-[sx1302_hal](https://github.com/Lora-net/sx1302_hal) for the register names.
+[sx1302_hal](https://github.com/Lora-net/sx1302_hal) for the register names, and
+to [fanet-stm32](https://github.com/3s1d/fanet-stm32) for the FANET protocol.

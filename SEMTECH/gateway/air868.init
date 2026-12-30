@@ -1,11 +1,12 @@
 #!/bin/sh /etc/rc.common
-# /etc/init.d/air868 on the gateway. The LoRaWAN server is in /etc/air868.server
+# /etc/init.d/air868 on the gateway. /etc/air868.server: "LORAWAN_SERVER [fanet]"
 START=99
 USE_PROCD=1
 
 start_service() {
 	procd_open_instance
 	procd_set_param command /usr/bin/air868.sh $(cat /etc/air868.server)
+	procd_set_param stderr 1
 	procd_set_param respawn 60 20 0
 	procd_close_instance
 }

@@ -1,5 +1,5 @@
 //! The service: receive, store, compare and report.
-use crate::{decode::Packet, map, net, parse, show, time};
+use crate::{api, decode::Packet, map, net, parse, show, time};
 use std::{collections::HashMap, fmt::Write as _, io::{Read, Write}, net::{TcpListener, UdpSocket}, process::{Command, Stdio}, sync::Mutex, thread, time::{Duration, Instant}};
 
 const UDP: u16 = 1704;
@@ -7,7 +7,7 @@ const HTTP: u16 = 8097;
 const SCHEMA: &str = include_str!("../lora_airplain.sql");
 static ALIVE: Mutex<Option<Instant>> = Mutex::new(None);
 
-type Home = (f64, f64);
+pub type Home = (f64, f64);
 
 /// Run SQL with the MariaDB client; the rows come back as text.
 pub fn sql(cnf: &str, q: &str) -> Result<Vec<Vec<String>>, String> {
@@ -20,7 +20,7 @@ pub fn sql(cnf: &str, q: &str) -> Result<Vec<Vec<String>>, String> {
 }
 
 /// Distance in km and direction in degrees.
-fn between(a: Home, b: Home) -> (f64, f64) {
+pub fn between(a: Home, b: Home) -> (f64, f64) {
     let y = (b.0 - a.0) * 111.2;
     let x = (b.1 - a.1) * 111.32 * a.0.to_radians().cos();
     (x.hypot(y), (x.atan2(y).to_degrees() + 360.0) % 360.0)
@@ -33,8 +33,12 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
     let web = TcpListener::bind(("0.0.0.0", HTTP))?;
     let socket = UdpSocket::bind(("0.0.0.0", UDP))?;
     let c = cnf.to_string();
-    thread::spawn(move || for s in web.incoming().flatten() { let _ = answer(s, &c); });
+    thread::spawn(move || for s in web.incoming().flatten() { let c = c.clone(); thread::spawn(move || answer(s, &c, home)); });
     thread::spawn(move || net::follow_ogn(home));
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(15));
+        if api::watched() { net::ask_adsb(home); }
+    });
     let c = cnf.to_string();
     thread::spawn(move || loop {
         thread::sleep(Duration::from_secs(60));
@@ -55,9 +59,15 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
             Packet::Position(p) => {
                 let (d, w) = between(home, (p.lat, p.lon));
                 for (k, v) in &p.more { let _ = write!(q, ", {k}={v}"); }
+                let shown = !p.more.contains(&("stealth", 1.0));
+                if let (Some(alt), true) = (p.alt_m, shown) {
+                    net::add(p.address, net::Fix { t: net::now(), source: net::OURS, name: String::new(), model: String::new(), lat: p.lat, lon: p.lon,
+                        alt_m: alt as f64, kmh: p.speed_kmh, track: p.track_deg, kind: p.kind, on_868: false });
+                    let _ = write!(q, ", alt_m={alt}");
+                }
                 if let Some(c) = p.climb_ms { let _ = write!(q, ", climb_ms={c}"); }
-                write!(q, ", system='{}', address='{:06X}', kind='{}', lat={}, lon={}, alt_m={}, speed_kmh={}, track_deg={}, dist_km={d:.2}, bearing_deg={w:.0}",
-                    p.system, p.address, p.kind, p.lat, p.lon, p.alt_m, p.speed_kmh, p.track_deg)
+                write!(q, ", system='{}', address='{:06X}', kind='{}', lat={}, lon={}, speed_kmh={}, track_deg={}, dist_km={d:.2}, bearing_deg={w:.0}",
+                    p.system, p.address, p.kind, p.lat, p.lon, p.speed_kmh, p.track_deg)
             }
         };
         if let Err(e) = sql(cnf, &q) { eprintln!("not stored: {e}"); }
@@ -73,8 +83,8 @@ fn compare(cnf: &str, home: Home) -> Result<(), String> {
     for r in rows {
         let (Ok(a), Ok(t)) = (u32::from_str_radix(&r[1], 16), r[2].parse()) else { continue };
         let Some((f, dt)) = net::at(a, t) else { continue };
-        let _ = write!(q, "UPDATE lora_airplain SET net_source='{}', net_name='{}', net_model='{}', net_lat={:.6}, net_lon={:.6}, net_alt_m={:.0}, net_dt_s={dt:.1}",
-            f.source, f.name, f.model, f.lat, f.lon, f.alt_m);
+        let _ = write!(q, "UPDATE lora_airplain SET net_source='{}', net_name='{}', net_model='{}', net_lat={:.6}, net_lon={:.6}, net_alt_m={:.0}, net_dt_s={dt:.1}, kind=COALESCE(kind,NULLIF('{}',''))",
+            f.source, f.name, f.model, f.lat, f.lon, f.alt_m, f.kind);
         if let (Ok(la), Ok(lo)) = (r[3].parse(), r[4].parse()) {
             let _ = write!(q, ", diff_m={:.0}", between((la, lo), (f.lat, f.lon)).0 * 1000.0);
         } else {
@@ -102,12 +112,17 @@ fn sample(cnf: &str, home: Home) -> Result<(), String> {
     sql(cnf, &format!("INSERT INTO lora_airplain_sky VALUES {}", rows.join(","))).map(|_| ())
 }
 
-fn answer(mut c: std::net::TcpStream, cnf: &str) -> std::io::Result<()> {
+fn answer(mut c: std::net::TcpStream, cnf: &str, home: Home) -> std::io::Result<()> {
     c.set_read_timeout(Some(Duration::from_secs(3)))?;
     let mut b = [0u8; 2048];
     let n = c.read(&mut b)?;
     let q = String::from_utf8_lossy(&b[..n]);
     let path = q.split_whitespace().nth(1).unwrap_or("/");
+    if path.starts_with("/api/") {
+        let silent = ALIVE.lock().unwrap().map(|t| t.elapsed().as_secs());
+        let (code, body) = api::answer(path, cnf, home, silent);
+        return write!(c, "HTTP/1.1 {code} -\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    }
     let today = time();
     // Only digits and dashes reach the database
     let day = match path { "/" => today.get(..10), p => p.strip_prefix('/').filter(|d| d.len() == 10 && d.bytes().all(|b| b.is_ascii_digit() || b == b'-')) };
@@ -146,8 +161,8 @@ fn page(cnf: &str, day: &str) -> Result<String, String> {
     table(&mut o, "Level and distance", "Distance|Packets|Weakest|Mean|Strongest", sql(cnf, &format!(
         "SELECT CONCAT(5*FLOOR(dist_km/5),' to ',5*FLOOR(dist_km/5)+5,' km'), COUNT(*), CONCAT(MIN(rssi_dbm),' dBm'), CONCAT(ROUND(AVG(rssi_dbm)),' dBm'), CONCAT(MAX(rssi_dbm),' dBm') \
          FROM lora_airplain WHERE {on} AND dist_km IS NOT NULL GROUP BY FLOOR(dist_km/5) ORDER BY FLOOR(dist_km/5)"))?);
-    table(&mut o, "Packets per hour", "Hour|FLARM|ADS-L|OGN|Aircraft", sql(cnf, &format!(
-        "SELECT DATE_FORMAT(ts,'%H:00'), SUM(system='FLARM'), SUM(system='ADS-L'), SUM(system='OGN'), COUNT(DISTINCT address) FROM lora_airplain WHERE {on} GROUP BY 1 ORDER BY 1"))?);
+    table(&mut o, "Packets per hour", "Hour|FLARM|FANET|ADS-L|OGN|Aircraft", sql(cnf, &format!(
+        "SELECT DATE_FORMAT(ts,'%H:00'), SUM(system='FLARM'), SUM(system='FANET'), SUM(system='ADS-L'), SUM(system='OGN'), COUNT(DISTINCT address) FROM lora_airplain WHERE {on} GROUP BY 1 ORDER BY 1"))?);
     o += "<h2>Days</h2><p>";
     for d in sql(cnf, "SELECT DISTINCT DATE(ts) FROM lora_airplain ORDER BY 1 DESC LIMIT 30")? { let _ = write!(o, "<a href='/{0}'>{0}</a> ", d[0]); }
     Ok(o + "</p></html>")
