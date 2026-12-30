@@ -14,9 +14,10 @@
  *
  * With "fanet", the LoRa service receiver is shared: in daylight it changes every
  * 3.9 s between its normal channel and FANET, the radio network of paragliders
- * (868.2 MHz, SF7, 250 kHz, sync word F1). At night it stays on its normal channel.
+ * (868.2 MHz, SF7, 250 kHz, sync word F1). At night it stays on its normal channel,
+ * except with "fanet-always".
  *
- * Output, as from the Pico: PK name kHz dBm hex.   usage: air868 [EUI HOST [fanet]]
+ * Output, as from the Pico: PK name kHz dBm hex.   usage: air868 [EUI HOST [fanet|fanet-always]]
  */
 #include <arpa/inet.h>
 #include <stdarg.h>
@@ -60,7 +61,7 @@ static struct { int reg, fanet; int32_t normal; } SHARE[] = {
     {900, 5, 0}, {901, 7, 0}, {903, 0, 0},        /* bandwidth, spreading factor, low data rate */
     {932, 30 - 32, 0}, {933, 2, 0},               /* sync word F1; 5 bits with sign */
     {946, 6, 0}, {947, 0, 0},                     /* fine timing, as Semtech's library for SF7 */
-    {955, 2408 >> 8, 0}, {956, 2408 & 0xFF, 0}, {957, 3, 0}, /* frequency to time drift */
+    {955, 2416 >> 8, 0}, {956, 2416 & 0xFF, 0}, {957, 3, 0}, /* frequency to time drift */
 };
 enum { SHARED = sizeof SHARE / sizeof *SHARE };
 static bool fanet;
@@ -274,14 +275,15 @@ int main(int argc, char **argv)
     if (configure()) { fprintf(stderr, "FSK receiver not configured\n"); return 1; }
     for (int c = 0; c <= SERVICE; c++) fprintf(out, "%s%.1f", c ? " " : "LoRa receivers in kHz: ", khz(c));
     fprintf(out, "\n");
-    bool shared = argc == 4 && !strcmp(argv[3], "fanet");
+    bool always = argc == 4 && !strcmp(argv[3], "fanet-always");
+    bool shared = always || (argc == 4 && !strcmp(argv[3], "fanet"));
     for (int i = 0; i < SHARED; i++) lgw_reg_r(SHARE[i].reg, &SHARE[i].normal);
     long last = ms();
     for (;;) {
         int found[3] = {0, 0, 0}, others = 0, broken = 0;
         paragliders = 0;
         for (unsigned p = 0; p < sizeof PLAN / sizeof *PLAN; p++) {
-            share(shared && p >= 3 && flying_hours());
+            share(shared && p >= 3 && (always || flying_hours()));
             listen_to(PLAN[p].hz, PLAN[p].kind);
             fetch(b, sizeof b); /* left over from the previous frequency */
             for (long t = ms(); ms() - t < DWELL_MS; usleep(20000)) {
