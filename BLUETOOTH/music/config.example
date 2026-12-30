@@ -1,0 +1,20 @@
+# Copy this file to "config" and fill it in. "config" stays on your computer.
+
+# Bluetooth address of YOUR OWN speaker or receiver
+PEER=AA:BB:CC:DD:EE:FF
+# The name the speaker sees
+NAME=ESP32-S3
+# Sound file, anything ffmpeg can read; the first SECONDS of it are played (up to about 35 fit)
+AUDIO=../voice/toccata.opus
+SECONDS_MAX=20
+# Sent to the speaker, for its display (up to 127 bytes each)
+TITLE="Toccata in D minor"
+ARTIST="Johann Sebastian Bach"
+# SBC quality to start with, 10 to 53; it adapts to the link
+BITPOOL=23
+# This many beeps before the music: low after pairing, high after the restart
+BEEPS=1
+# yes: the older way, the speaker asks for the encryption (needs ../sentence/peer-encryption.patch)
+PEER_ENCRYPTION=no
+# The size of the board's flash memory
+FLASH=16MB

@@ -1,0 +1,20 @@
+menu "Music"
+config SENTENCE_PEER
+    string "Address of your own speaker, AA:BB:CC:DD:EE:FF"
+    default ""
+config SENTENCE_NAME
+    string "Name the speaker sees"
+    default "ESP32-S3"
+config SENTENCE_BITPOOL
+    int "SBC bitpool to start with"
+    default 23
+config SENTENCE_TITLE
+    string "Title of the music, for a speaker that shows it"
+    default ""
+config SENTENCE_ARTIST
+    string "Its artist"
+    default ""
+config SENTENCE_VERSION
+    int "Beeps before the music, to tell versions apart by ear"
+    default 1
+endmenu
