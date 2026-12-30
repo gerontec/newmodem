@@ -63,13 +63,8 @@ fn places() -> Vec<(String, f64, f64)> {
 }
 
 pub fn page(cnf: &str) -> Result<String, String> {
-    // Free space, 25 mW ERP, antenna without gain: 16 dBm - 91.2 dB - 20 log(km)
-    const EXPECTED: &str = "(-75 - 20*LOG10(SQRT(POW(GREATEST(dist_km,0.5),2) + POW(alt_m/1000,2))))";
-    let rows = sql(cnf, &format!("SELECT alt_m >= 2000, FLOOR(bearing_deg/10) MOD 36, FLOOR(dist_km/10), COUNT(*), SUM(heard), AVG(rssi_dbm - {EXPECTED}) \
-        FROM lora_airplain_sky WHERE dist_km < 100 GROUP BY 1,2,3"))?;
-    let far = sql(cnf, "SELECT COALESCE(alt_m, net_alt_m) >= 2000, FLOOR(bearing_deg/10) MOD 36, MAX(dist_km), COUNT(*) FROM lora_airplain \
-        WHERE dist_km IS NOT NULL AND COALESCE(alt_m, net_alt_m) IS NOT NULL GROUP BY 1,2")?;
-    let since = sql(cnf, "SELECT COALESCE(MIN(ts),'–'), COUNT(*), COALESCE(SUM(heard),0) FROM lora_airplain_sky")?;
+    let rows = sql(cnf, "SELECT high, dir, ring, SUM(minutes), SUM(heard), SUM(diff_sum)/SUM(heard), MAX(far_km) FROM lora_airplain_reception GROUP BY 1,2,3")?;
+    let since = sql(cnf, "SELECT COALESCE(MIN(day),'–'), COALESCE(SUM(minutes),0), COALESCE(SUM(heard),0) FROM lora_airplain_reception")?;
     let places = places();
     let mut maps = [String::new(), String::new()];
     for high in ["0", "1"] {
@@ -77,13 +72,11 @@ pub fn page(cnf: &str) -> Result<String, String> {
         for r in rows.iter().filter(|r| r[0] == high) {
             let n = |i: usize| r[i].parse::<f64>().unwrap_or(0.0);
             let (dir, ring) = (n(1) as usize % 36, (n(2) as usize).min(9));
+            outline[dir] = n(6).max(outline[dir]);
             let place = format!("{}–{}°, {}–{} km", dir * 10, dir * 10 + 10, ring * 10, ring * 10 + 10);
             // One sighting proves nothing: at least three minutes
             if n(3) >= 3.0 { share.push(Cell { dir, ring, value: n(4) / n(3), text: format!("{place}: heard in {:.0} of {:.0} aircraft minutes", n(4), n(3)) }); }
             if n(4) > 0.0 { level.push(Cell { dir, ring, value: (n(5) + 25.0) / 50.0, text: format!("{place}: {:+.0} dB against free space", n(5)) }); }
-        }
-        for r in far.iter().filter(|r| r[0] == high) {
-            if let (Ok(d), Ok(km)) = (r[1].parse::<usize>(), r[2].parse()) { outline[d % 36] = km; }
         }
         let name = if high == "0" { "Aircraft below 2000 m" } else { "Aircraft above 2000 m" };
         let _ = write!(maps[0], "<figure><figcaption>{name}</figcaption>{}</figure>", draw(&share, &SHARE, &outline, &places));

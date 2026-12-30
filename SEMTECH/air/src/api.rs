@@ -90,7 +90,7 @@ fn packets(cnf: &str, n: u32) -> Result<Value, String> {
 
 fn coverage(cnf: &str) -> Result<Value, String> {
     objects(cnf, &["from_deg", "from_km", "high", "in_the_air", "heard", "rssi_max_dbm"],
-        "SELECT 10*FLOOR((bearing_deg MOD 360)/10), 10*FLOOR(dist_km/10), alt_m >= 2000, COUNT(*), SUM(heard), MAX(rssi_dbm) FROM lora_airplain_sky GROUP BY 1,2,3 ORDER BY 1,2,3").map(Value::from)
+        "SELECT 10*dir, 10*ring, high, SUM(minutes), SUM(heard), MAX(rssi_max) FROM lora_airplain_reception GROUP BY 1,2,3 HAVING SUM(minutes) > 0 ORDER BY 1,2,3").map(Value::from)
 }
 
 /// Everything in the air within 100 km, now.

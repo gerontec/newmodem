@@ -5,6 +5,7 @@ use std::{collections::HashMap, fmt::Write as _, io::{Read, Write}, net::{TcpLis
 const UDP: u16 = 1704;
 const HTTP: u16 = 8097;
 const SCHEMA: &str = include_str!("../lora_airplain.sql");
+const CONDENSE: &str = include_str!("../condense.sql");
 static ALIVE: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub type Home = (f64, f64);
@@ -44,6 +45,11 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
         thread::sleep(Duration::from_secs(60));
         if let Err(e) = compare(&c, home) { eprintln!("comparison: {e}"); }
         if let Err(e) = sample(&c, home) { eprintln!("coverage: {e}"); }
+    });
+    let c = cnf.to_string();
+    thread::spawn(move || loop {
+        if let Err(e) = sql(&c, CONDENSE) { eprintln!("summary of the days: {e}"); }
+        thread::sleep(Duration::from_secs(3600));
     });
     let mut buf = [0u8; 1024];
     loop {

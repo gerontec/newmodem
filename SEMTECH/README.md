@@ -15,7 +15,7 @@ above its data sheet limit, but is about ten times too slow to read them. The ga
 | `pico/` | Rust firmware for the Waveshare Pico-LoRa-SX1262: FLARM, ADS-L and OGN packets on 868.2 and 868.4 MHz, burst counter for any frequency up to 1300 MHz |
 | `gateway/` | `iqcap`, raw samples from the SX1302 in a Dragino DLOS8N, with a script to evaluate them |
 | `gateway/air868.*` | Program for the gateway: light aircraft and LoRaWAN at the same time, receive only. With `fanet`, the LoRa service receiver is shared between its normal channel and FANET in daylight |
-| `air/` | Rust program for the computer: checks and decodes the packets, writes them to MariaDB, compares them with public flight data, shows a report and a map of the reception, and answers a JSON API (`openapi.json`) |
+| `air/` | Rust program for the computer: checks and decodes the packets, writes them to MariaDB, compares them with public flight data, shows a report and a map of the reception, and answers a JSON API (`openapi.json`). Single packets are kept for 360 days, daily summaries for good (`condense.sql`) |
 | `watch.py` | Logs both receivers for hours |
 | `pico-overflight.csv` | Burst counts while an aircraft passed |
 | `pico-1090.csv` | The burst counts, 10 s per run |

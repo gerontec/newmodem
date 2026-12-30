@@ -58,3 +58,49 @@ CREATE TABLE IF NOT EXISTS lora_airplain_sky (
   rssi_dbm    SMALLINT COMMENT 'strongest packet in this minute',
   KEY (ts)
 );
+
+-- Summaries of finished days, kept for good. Single rows are deleted after 360 days (condense.sql).
+CREATE TABLE IF NOT EXISTS lora_airplain_day (
+  day          DATE NOT NULL,
+  system       VARCHAR(8) NOT NULL,
+  address      CHAR(6) NOT NULL,
+  name         VARCHAR(20) COMMENT 'registration',
+  model        VARCHAR(20),
+  kind         VARCHAR(20),
+  packets      INT UNSIGNED NOT NULL,
+  first_at     TIME NOT NULL,
+  last_at      TIME NOT NULL,
+  rssi_min_dbm SMALLINT NOT NULL,
+  rssi_avg_dbm SMALLINT NOT NULL,
+  rssi_max_dbm SMALLINT NOT NULL,
+  dist_min_km  DECIMAL(6,2),
+  dist_max_km  DECIMAL(6,2),
+  alt_min_m    INT,
+  alt_max_m    INT,
+  emergency    TINYINT COMMENT '1: a FANET packet with a call for help',
+  PRIMARY KEY (day, system, address), KEY (address)
+);
+CREATE TABLE IF NOT EXISTS lora_airplain_sky_day (
+  day      DATE NOT NULL,
+  high     TINYINT NOT NULL COMMENT '1: above 2000 m',
+  dir      TINYINT UNSIGNED NOT NULL COMMENT 'direction in steps of 10 degrees',
+  ring     TINYINT UNSIGNED NOT NULL COMMENT 'distance in steps of 10 km',
+  minutes  INT UNSIGNED NOT NULL COMMENT 'aircraft minutes in the air',
+  heard    INT UNSIGNED NOT NULL COMMENT 'of these, heard by us',
+  rssi_max SMALLINT,
+  diff_sum DOUBLE COMMENT 'sum over the heard minutes: level minus level in free space, dB',
+  far_km   DECIMAL(6,2) COMMENT 'farthest packet',
+  PRIMARY KEY (day, high, dir, ring)
+);
+-- Summaries, and the single rows of the days that have none yet.
+-- Free space, 25 mW ERP, antenna without gain: 16 dBm - 91.2 dB - 20 log(km)
+CREATE OR REPLACE VIEW lora_airplain_reception AS
+SELECT day, high, dir, ring, minutes, heard, rssi_max, diff_sum, far_km FROM lora_airplain_sky_day
+UNION ALL
+SELECT DATE(ts), alt_m >= 2000, FLOOR(bearing_deg/10) MOD 36, FLOOR(dist_km/10), 1, heard, rssi_dbm,
+       rssi_dbm - (-75 - 20*LOG10(SQRT(POW(GREATEST(dist_km,0.5),2) + POW(alt_m/1000,2)))), NULL
+FROM lora_airplain_sky WHERE dist_km < 100 AND ts >= COALESCE((SELECT MAX(day) + INTERVAL 1 DAY FROM lora_airplain_sky_day), '2000-01-01')
+UNION ALL
+SELECT DATE(ts), COALESCE(alt_m,net_alt_m) >= 2000, FLOOR(bearing_deg/10) MOD 36, LEAST(FLOOR(dist_km/10),9), 0, 0, NULL, NULL, dist_km
+FROM lora_airplain WHERE dist_km IS NOT NULL AND COALESCE(alt_m,net_alt_m) IS NOT NULL
+  AND ts >= COALESCE((SELECT MAX(day) + INTERVAL 1 DAY FROM lora_airplain_sky_day), '2000-01-01');

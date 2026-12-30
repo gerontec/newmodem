@@ -1,6 +1,6 @@
 //! Public flight data for comparison: the live feed of the Open Glider Network and
 //! adsb.lol. Only aircraft that we heard ourselves are looked up.
-use std::{collections::{HashMap, HashSet, VecDeque}, io::{BufRead, BufReader, Write}, net::TcpStream, process::Command, sync::Mutex, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet, VecDeque}, io::{BufRead, BufReader, Write}, net::{TcpStream, ToSocketAddrs}, process::Command, sync::Mutex, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone)]
 pub struct Fix { pub t: f64, pub source: &'static str, pub name: String, pub model: String, pub lat: f64, pub lon: f64, pub alt_m: f64, pub kmh: f64, pub track: f64, pub kind: &'static str,
@@ -125,19 +125,38 @@ fn aprs(l: &str) -> Option<(u32, Fix)> {
         on_868: l.split_once('>').is_some_and(|x| ["OGFLR", "OGNTRK", "OGADSL"].iter().any(|s| x.1.starts_with(s))) }))
 }
 
+/// Connect to the first OGN server that has room; a full one says so and hangs up.
+fn connect() -> std::io::Result<BufReader<TcpStream>> {
+    let mut last = std::io::Error::other("no address");
+    for a in "aprs.glidernet.org:14580".to_socket_addrs()? {
+        let run = || -> std::io::Result<BufReader<TcpStream>> {
+            let c = TcpStream::connect_timeout(&a, Duration::from_secs(10))?;
+            c.set_read_timeout(Some(Duration::from_secs(90)))?;
+            let (mut r, mut l) = (BufReader::new(c), String::new());
+            r.read_line(&mut l)?;
+            if l.starts_with("# aprsc") { Ok(r) } else { Err(std::io::Error::other(format!("{a}: {}", l.trim()))) }
+        };
+        match run() { Ok(r) => return Ok(r), Err(e) => last = e }
+    }
+    Err(last)
+}
+
 /// Follow the live feed of OGN, receive only.
 pub fn follow_ogn(home: (f64, f64)) {
-    let mut list = None;
+    let (mut list, mut loaded) = (None, 0.0);
     loop {
-        list = devices().or(list);
+        if list.is_none() || now() - loaded > 80000.0 { // a new device list every day
+            list = devices().or(list);
+            loaded = now();
+        }
         // Without the list we would not know who does not want to be tracked
         if let Some((names, hidden)) = &list {
             let run = || -> std::io::Result<()> {
-                let mut c = TcpStream::connect("aprs.glidernet.org:14580")?;
-                c.set_read_timeout(Some(Duration::from_secs(90)))?;
+                let r = connect()?;
+                let mut c = r.get_ref().try_clone()?;
                 writeln!(c, "user N0CALL pass -1 vers air 0.1 filter r/{:.1}/{:.1}/100", home.0, home.1)?;
                 let (start, mut ping) = (now(), now());
-                for l in BufReader::new(c.try_clone()?).lines() {
+                for l in r.lines() {
                     let l = l?;
                     if let Some((id, mut f)) = aprs(&l) {
                         if hidden.contains(&id) { continue; }
@@ -145,7 +164,7 @@ pub fn follow_ogn(home: (f64, f64)) {
                         add(id, f);
                     }
                     if now() - ping > 240.0 { ping = now(); writeln!(c, "# alive")?; }
-                    if now() - start > 86400.0 { break; } // a new device list every day
+                    if now() - start > 86400.0 { break; } // for the device list
                 }
                 Ok(())
             };
