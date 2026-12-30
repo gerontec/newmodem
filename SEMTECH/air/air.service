@@ -1,0 +1,16 @@
+# /etc/systemd/system/air.service on the computer that evaluates the packets.
+# /etc/default/air: AIR_HOME=latitude,longitude of the receiver
+[Unit]
+Description=Light aircraft on 868 MHz: decode, store and report
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+User=gh
+EnvironmentFile=-/etc/default/air
+ExecStart=/home/gh/air/air serve /home/gh/air/db.cnf $AIR_HOME
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

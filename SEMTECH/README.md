@@ -1,9 +1,12 @@
 # Listening to aircraft with Semtech LoRa chips
 
-Receive only. An SX1262 on a Raspberry Pi Pico hears aircraft transponders on 1090 MHz, 130 MHz above
-its data sheet limit, and FLARM on 868 MHz. It cannot read the 1090 MHz packets: it is about ten times too
-slow. An SX1302 LoRaWAN gateway can be tuned to 1090 MHz with our own program and delivers raw samples,
-but is deaf there: while the Pico heard aircraft, it heard none.
+Receive only. An SX1302 LoRaWAN gateway on the roof receives light aircraft on 868 MHz (FLARM, ADS-L, OGN)
+and LoRaWAN at the same time, with our own program. In 10 minutes it received 81 FLARM packets with a correct
+checksum. FLARM content is encrypted and is not decrypted here; ADS-L and OGN positions are decoded, but none
+has arrived yet.
+
+On 1090 MHz the LoRa chips failed: an SX1262 on a Raspberry Pi Pico hears aircraft transponders there, 130 MHz
+above its data sheet limit, but is about ten times too slow to read them. The gateway is deaf on 1090 MHz.
 
 **Report with measurements, limits and restart plan: [semtech-aircraft.pdf](semtech-aircraft.pdf)**
 
@@ -11,6 +14,8 @@ but is deaf there: while the Pico heard aircraft, it heard none.
 |---|---|
 | `pico/` | Rust firmware for the Waveshare Pico-LoRa-SX1262: FLARM, ADS-L and OGN packets on 868.2 and 868.4 MHz, burst counter for any frequency up to 1300 MHz |
 | `gateway/` | `iqcap`, raw samples from the SX1302 in a Dragino DLOS8N, with a script to evaluate them |
+| `gateway/air868.*` | Program for the gateway: light aircraft and LoRaWAN at the same time, receive only |
+| `air/` | Rust program for the computer: checks and decodes the packets, writes them to MariaDB, compares them with public flight data, shows a report |
 | `watch.py` | Logs both receivers for hours |
 | `pico-overflight.csv` | Burst counts while an aircraft passed |
 | `pico-1090.csv` | The burst counts, 10 s per run |
