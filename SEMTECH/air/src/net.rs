@@ -3,7 +3,9 @@
 use std::{collections::{HashMap, HashSet, VecDeque}, io::{BufRead, BufReader, Write}, net::TcpStream, process::Command, sync::Mutex, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone)]
-pub struct Fix { pub t: f64, pub source: &'static str, pub name: String, pub model: String, pub lat: f64, pub lon: f64, pub alt_m: f64, pub kmh: f64, pub track: f64 }
+pub struct Fix { pub t: f64, pub source: &'static str, pub name: String, pub model: String, pub lat: f64, pub lon: f64, pub alt_m: f64, pub kmh: f64, pub track: f64,
+    /// Heard by OGN on 868 MHz, so we could have heard it too
+    pub on_868: bool }
 
 type Tracks = HashMap<u32, VecDeque<Fix>>;
 pub static TRACKS: Mutex<Option<Tracks>> = Mutex::new(None);
@@ -41,6 +43,14 @@ pub fn at(address: u32, t: f64) -> Option<(Fix, f64)> {
     Some((f, dt))
 }
 
+/// All aircraft that OGN heard on 868 MHz in flight at the time t.
+pub fn flying(t: f64) -> Vec<(u32, Fix)> {
+    TRACKS.lock().unwrap().iter().flatten().filter_map(|(a, q)| {
+        let f = q.iter().filter(|f| f.on_868).min_by(|a, b| (a.t - t).abs().total_cmp(&(b.t - t).abs()))?;
+        ((f.t - t).abs() < 30.0 && f.kmh > 20.0).then(|| (*a, f.clone()))
+    }).collect()
+}
+
 /// adsb.lol, asked only while we hear aircraft.
 pub fn ask_adsb(home: (f64, f64)) {
     // Town, not house: two decimals are enough
@@ -52,7 +62,7 @@ pub fn ask_adsb(home: (f64, f64)) {
         let (Some(Ok(id)), Some(lat), Some(lon)) = (a["hex"].as_str().map(|h| u32::from_str_radix(h, 16)), n("lat"), n("lon")) else { continue };
         let s = |k: &str| clean(a[k].as_str().unwrap_or(""));
         add(id, Fix { t: t - n("seen_pos").unwrap_or(0.0), source: "adsb.lol", name: if s("r").is_empty() { s("flight") } else { s("r") }, model: s("t"),
-            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0) });
+            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0), on_868: false });
     }
 }
 
@@ -85,7 +95,8 @@ fn aprs(l: &str) -> Option<(u32, Fix)> {
     Some((id, Fix { t: now() - age, source: "OGN", name: String::new(), model: String::new(),
         lat: if p.get(14..15)? == "S" { -lat } else { lat }, lon: if p.get(24..25)? == "W" { -lon } else { lon },
         alt_m: p.split_once("/A=")?.1.get(..6)?.parse::<f64>().ok()? * 0.3048,
-        kmh: n(30, 33).unwrap_or(0.0) * 1.852, track: n(26, 29).unwrap_or(0.0) }))
+        kmh: n(30, 33).unwrap_or(0.0) * 1.852, track: n(26, 29).unwrap_or(0.0),
+        on_868: l.split_once('>').is_some_and(|x| ["OGFLR", "OGNTRK", "OGADSL"].iter().any(|s| x.1.starts_with(s))) }))
 }
 
 /// Follow the live feed of OGN, receive only.
@@ -125,6 +136,7 @@ mod tests {
     fn aprs_line() {
         let (id, f) = aprs(r"ICA3D117A>OGFLR,qAS,EDMA:/135249h4826.73N\01056.95E^189/086/A=005010 !W23! id213D117A +079fpm +0.5rot 22.8dB").unwrap();
         assert_eq!((id, f.track, f.alt_m.round()), (0x3D117A, 189.0, 1527.0));
+        assert!(f.on_868);
         assert!((f.lat - 48.44553).abs() < 1e-5 && (f.lon - 10.94922).abs() < 1e-5 && (f.kmh - 159.3).abs() < 0.1);
     }
 }

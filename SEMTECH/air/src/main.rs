@@ -6,6 +6,7 @@
 //!                 them to the MariaDB table lora_airplain, compares them with public flight
 //!                 data and shows a report on http port 8097. LAT,LON: the receiver
 mod decode;
+mod map;
 mod parity;
 mod net;
 mod serve;

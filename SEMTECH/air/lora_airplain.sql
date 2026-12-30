@@ -46,3 +46,15 @@ CREATE TABLE IF NOT EXISTS lora_airplain (
   diff_m           INT COMMENT 'position in the packet against public data',
   KEY (ts), KEY (address, ts)
 );
+
+-- Coverage: once a minute, every flying aircraft that the Open Glider Network hears on
+-- 868 MHz within 100 km, and whether we heard it too. Without addresses.
+CREATE TABLE IF NOT EXISTS lora_airplain_sky (
+  ts          DATETIME NOT NULL,
+  alt_m       INT NOT NULL,
+  dist_km     DECIMAL(6,2) NOT NULL,
+  bearing_deg SMALLINT NOT NULL,
+  heard       TINYINT NOT NULL,
+  rssi_dbm    SMALLINT COMMENT 'strongest packet in this minute',
+  KEY (ts)
+);

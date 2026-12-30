@@ -1,6 +1,6 @@
 //! The service: receive, store, compare and report.
-use crate::{decode::Packet, net, parse, show, time};
-use std::{fmt::Write as _, io::{Read, Write}, net::{TcpListener, UdpSocket}, process::{Command, Stdio}, sync::Mutex, thread, time::{Duration, Instant}};
+use crate::{decode::Packet, map, net, parse, show, time};
+use std::{collections::HashMap, fmt::Write as _, io::{Read, Write}, net::{TcpListener, UdpSocket}, process::{Command, Stdio}, sync::Mutex, thread, time::{Duration, Instant}};
 
 const UDP: u16 = 1704;
 const HTTP: u16 = 8097;
@@ -10,7 +10,7 @@ static ALIVE: Mutex<Option<Instant>> = Mutex::new(None);
 type Home = (f64, f64);
 
 /// Run SQL with the MariaDB client; the rows come back as text.
-fn sql(cnf: &str, q: &str) -> Result<Vec<Vec<String>>, String> {
+pub fn sql(cnf: &str, q: &str) -> Result<Vec<Vec<String>>, String> {
     let mut c = Command::new("mariadb").args([&format!("--defaults-file={cnf}"), "-N", "-B", "wagodb"])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     c.stdin.take().unwrap().write_all(q.as_bytes()).map_err(|e| e.to_string())?;
@@ -39,6 +39,7 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_secs(60));
         if let Err(e) = compare(&c, home) { eprintln!("comparison: {e}"); }
+        if let Err(e) = sample(&c, home) { eprintln!("coverage: {e}"); }
     });
     let mut buf = [0u8; 1024];
     loop {
@@ -85,6 +86,22 @@ fn compare(cnf: &str, home: Home) -> Result<(), String> {
     if q.is_empty() { Ok(()) } else { sql(cnf, &q).map(|_| ()) }
 }
 
+/// Coverage: which of the aircraft in the air one minute ago did we hear?
+fn sample(cnf: &str, home: Home) -> Result<(), String> {
+    let t = net::now() - 60.0;
+    let sky = net::flying(t);
+    if sky.is_empty() { return Ok(()); }
+    let ours: HashMap<u32, String> = sql(cnf, &format!("SELECT address, MAX(rssi_dbm) FROM lora_airplain WHERE ts BETWEEN FROM_UNIXTIME({:.0}) AND FROM_UNIXTIME({:.0}) GROUP BY address", t - 30.0, t + 30.0))?
+        .into_iter().filter_map(|r| Some((u32::from_str_radix(&r[0], 16).ok()?, r[1].clone()))).collect();
+    let rows: Vec<String> = sky.iter().filter_map(|(a, f)| {
+        let (d, w) = between(home, (f.lat, f.lon));
+        let us = ours.get(a);
+        (d < 100.0).then(|| format!("(FROM_UNIXTIME({t:.0}),{:.0},{d:.2},{w:.0},{},{})", f.alt_m, us.is_some() as u8, us.map_or("NULL", |s| s)))
+    }).collect();
+    if rows.is_empty() { return Ok(()); }
+    sql(cnf, &format!("INSERT INTO lora_airplain_sky VALUES {}", rows.join(","))).map(|_| ())
+}
+
 fn answer(mut c: std::net::TcpStream, cnf: &str) -> std::io::Result<()> {
     c.set_read_timeout(Some(Duration::from_secs(3)))?;
     let mut b = [0u8; 2048];
@@ -94,7 +111,7 @@ fn answer(mut c: std::net::TcpStream, cnf: &str) -> std::io::Result<()> {
     let today = time();
     // Only digits and dashes reach the database
     let day = match path { "/" => today.get(..10), p => p.strip_prefix('/').filter(|d| d.len() == 10 && d.bytes().all(|b| b.is_ascii_digit() || b == b'-')) };
-    let (code, body) = match day.map(|d| page(cnf, d)) {
+    let (code, body) = match if path == "/map" { Some(map::page(cnf)) } else { day.map(|d| page(cnf, d)) } {
         Some(Ok(p)) => ("200 OK", p),
         Some(Err(e)) => { eprintln!("report: {e}"); ("503 Service Unavailable", "database not available".into()) }
         None => ("404 Not Found", "not found".into()),
@@ -119,7 +136,7 @@ fn page(cnf: &str, day: &str) -> Result<String, String> {
     };
     let mut o = format!("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=30><title>Light aircraft on 868 MHz</title>\
 <style>body{{font:16px/1.5 system-ui,sans-serif;max-width:68rem;margin:2rem auto;padding:0 1rem;color:#1c2b24;background:#fff}}h1{{font-size:1.5rem}}h2{{font-size:1.1rem;color:#0b5a3a;margin-top:2rem}}div{{overflow-x:auto}}table{{border-collapse:collapse}}td,th{{padding:.3rem .9rem .3rem 0;border-bottom:1px solid #cbd5cf;text-align:left;white-space:nowrap}}</style>\
-<h1>Light aircraft on 868 MHz, {day}</h1><p>Roof gateway: {state}.</p>");
+<h1>Light aircraft on 868 MHz, {day}</h1><p>Roof gateway: {state}. <a href='/map'>Map of the reception</a></p>");
     table(&mut o, "Aircraft", "First|Last|System|Address|Registration|Model|Packets|Strongest|Nearest|Farthest|Height|Compared with|Position differs by", sql(cnf, &format!(
         "SELECT TIME_FORMAT(MIN(ts),'%H:%i:%s'), TIME_FORMAT(MAX(ts),'%H:%i:%s'), system, address, MAX(net_name), COALESCE(NULLIF(MAX(net_model),''), MAX(kind)), COUNT(*), \
          CONCAT(MAX(rssi_dbm),' dBm'), CONCAT(ROUND(MIN(dist_km),1),' km'), CONCAT(ROUND(MAX(dist_km),1),' km'), \

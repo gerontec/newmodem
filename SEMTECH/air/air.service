@@ -7,6 +7,7 @@ Wants=network-online.target
 
 [Service]
 User=gh
+# PLACES=file with towns for the map, lines "name,km,direction" (optional)
 EnvironmentFile=-/etc/default/air
 ExecStart=/home/gh/air/air serve /home/gh/air/db.cnf $AIR_HOME
 Restart=always
