@@ -14,11 +14,11 @@ above its data sheet limit, but is about ten times too slow to read them. The ga
 |---|---|
 | `pico/` | Rust firmware for the Waveshare Pico-LoRa-SX1262: FLARM, ADS-L and OGN packets on 868.2 and 868.4 MHz, burst counter for any frequency up to 1300 MHz |
 | `gateway/` | `iqcap`, raw samples from the SX1302 in a Dragino DLOS8N, with a script to evaluate them |
-| `gateway/air868.*` | Program for the gateway: light aircraft and LoRaWAN at the same time, receive only. With `fanet`, the LoRa service receiver listens in daylight for 10 minutes to its normal channel and for 10 minutes to FANET, at night only to its normal channel; `fanet-always` only to FANET. Every change is a full reset of the chip (20 to 30 s without reception) |
+| `gateway/air868.*` | Program for the gateway: light aircraft and LoRaWAN at the same time, receive only. With `fanet`, the LoRa service receiver listens to FANET all day without interruption, and to its normal channel only at night (FLARM has two thirds of the time of the FSK receiver, ADS-L and OGN one sixth each); `fanet-always` only to FANET. Every change is a full reset of the chip (20 to 30 s without reception) |
 | `gateway/fanetstart.c` | Starts the service receiver of the SX1302 directly on FANET; goes to `/usr/lib/air868/fanetstart.so`. Changing its registers while the chip runs made it deaf after a few changes, until the chip was reset |
 | `gateway/build-fwd.sh` | Builds Dragino's `fwd` and the SX1302 library from their public source, with reception settings that can be changed |
 | `gateway/gain.c` | Shows whether the automatic gain control of the SX1302 attenuates |
-| `air/` | Rust program for the computer: checks and decodes the packets, writes them to MariaDB, compares them with public flight data, shows a report and a map of the reception, and answers a JSON API (`openapi.json`). Single packets are kept for 360 days, daily summaries for good (`condense.sql`) |
+| `air/` | Rust program for the computer: checks and decodes the packets, writes them to MariaDB, compares them with public flight data, shows a report and a map of the reception, and answers a JSON API (`openapi.json`). Flights with 1090 MHz (ADS-B, from the Open Glider Network) are stored with their closest point. Single packets are kept for 360 days, daily summaries for good (`condense.sql`) |
 | `watch.py` | Logs both receivers for hours |
 | `pico-overflight.csv` | Burst counts while an aircraft passed |
 | `pico-1090.csv` | The burst counts, 10 s per run |

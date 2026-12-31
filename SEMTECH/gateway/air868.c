@@ -51,8 +51,11 @@ static const struct { const char *name; uint8_t tail[6]; } KIND[] = {
     {"ADSL", {0x95, 0xA6, 0x9A, 0x65, 0xA9, 0x6A}},
     {"OGN", {0x55, 0xA5, 0x96, 0x99, 0x96, 0x5A}},
 };
+/* One receiver for all of them: two thirds of the time for FLARM, which nearly every
+ * light aircraft has, and one sixth each for ADS-L and OGN */
 static const struct { int hz, kind; } PLAN[] = {
-    {868200000, 0}, {868400000, 0}, {868200000, 1}, {868400000, 1}, {868200000, 2}, {868400000, 2},
+    {868200000, 0}, {868400000, 0}, {868200000, 1}, {868200000, 0}, {868400000, 0}, {868400000, 1},
+    {868200000, 0}, {868400000, 0}, {868200000, 2}, {868200000, 0}, {868400000, 0}, {868400000, 2},
 };
 
 static bool fanet; /* the service receiver was started on FANET */
