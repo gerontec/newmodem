@@ -14,7 +14,8 @@ above its data sheet limit, but is about ten times too slow to read them. The ga
 |---|---|
 | `pico/` | Rust firmware for the Waveshare Pico-LoRa-SX1262: FLARM, ADS-L and OGN packets on 868.2 and 868.4 MHz, burst counter for any frequency up to 1300 MHz |
 | `gateway/` | `iqcap`, raw samples from the SX1302 in a Dragino DLOS8N, with a script to evaluate them |
-| `gateway/air868.*` | Program for the gateway: light aircraft and LoRaWAN at the same time, receive only. With `fanet`, the LoRa service receiver is shared between its normal channel and FANET in daylight; `fanet-always` also at night |
+| `gateway/air868.*` | Program for the gateway: light aircraft and LoRaWAN at the same time, receive only. With `fanet`, the LoRa service receiver listens in daylight for 10 minutes to its normal channel and for 10 minutes to FANET, at night only to its normal channel; `fanet-always` only to FANET. Every change is a full reset of the chip (20 to 30 s without reception) |
+| `gateway/fanetstart.c` | Starts the service receiver of the SX1302 directly on FANET; goes to `/usr/lib/air868/fanetstart.so`. Changing its registers while the chip runs made it deaf after a few changes, until the chip was reset |
 | `gateway/build-fwd.sh` | Builds Dragino's `fwd` and the SX1302 library from their public source, with reception settings that can be changed |
 | `gateway/gain.c` | Shows whether the automatic gain control of the SX1302 attenuates |
 | `air/` | Rust program for the computer: checks and decodes the packets, writes them to MariaDB, compares them with public flight data, shows a report and a map of the reception, and answers a JSON API (`openapi.json`). Single packets are kept for 360 days, daily summaries for good (`condense.sql`) |
