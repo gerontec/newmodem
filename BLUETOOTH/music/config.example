@@ -1,5 +1,7 @@
 # Copy this file to "config" and fill it in. "config" stays on your computer.
 
+# The chip on your board: esp32s3 or esp32c6
+CHIP=esp32s3
 # Bluetooth address of YOUR OWN speaker or receiver
 PEER=AA:BB:CC:DD:EE:FF
 # The name the speaker sees
@@ -16,5 +18,5 @@ BITPOOL=23
 BEEPS=1
 # yes: the older way, the speaker asks for the encryption (needs ../sentence/peer-encryption.patch)
 PEER_ENCRYPTION=no
-# The size of the board's flash memory
+# The size of the board's flash memory, 4MB or more
 FLASH=16MB

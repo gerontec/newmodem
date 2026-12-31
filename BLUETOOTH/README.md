@@ -64,6 +64,23 @@ idf.py -p /dev/ttyACM0 flash
 python3 live.py /dev/ttyACM0 1 log.txt      # 1: BEEPS in config
 ```
 
+## The same on an ESP32-C6
+
+On 1 January 2027 the program in [`music/`](music) ran on an ESP32-C6 as well,
+with the same version of BareTooth (c28e75d) and the same Pioneer. BareTooth
+supports the chip already; only the settings differ. One run:
+
+| | After pairing from scratch | After the restart, with the saved pairing |
+|---|---|---|
+| Time to connect | 3.7 s | 1.7 s |
+| Encrypted | yes | yes |
+| Audio packets sent, lost | 479, 0 | 1307, 0 |
+| Gaps in the sound data (underruns) | 6 | 9 |
+| End | after 10 s, when a "pause" command came from the Pioneer | played to the end |
+
+The ESP32-S3 had no underruns with the same music. The cause on the C6 has not
+been looked into. Set `CHIP=esp32c6` and `FLASH` in `config`; 4 MB are enough.
+
 ## Whose work this is
 
 The Bluetooth stack is [BareTooth](https://github.com/pcider/baretooth) by
