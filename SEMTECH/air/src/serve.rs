@@ -45,6 +45,7 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
         thread::sleep(Duration::from_secs(60));
         if let Err(e) = compare(&c, home) { eprintln!("comparison: {e}"); }
         if let Err(e) = sample(&c, home) { eprintln!("coverage: {e}"); }
+        if let Err(e) = flights(&c, home) { eprintln!("flights: {e}"); }
     });
     let c = cnf.to_string();
     thread::spawn(move || loop {
@@ -68,7 +69,7 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
                 let shown = !p.more.contains(&("stealth", 1.0));
                 if let (Some(alt), true) = (p.alt_m, shown) {
                     net::add(p.address, net::Fix { t: net::now(), source: net::OURS, name: String::new(), model: String::new(), lat: p.lat, lon: p.lon,
-                        alt_m: alt as f64, kmh: p.speed_kmh, track: p.track_deg, kind: p.kind, on_868: false });
+                        alt_m: alt as f64, kmh: p.speed_kmh, track: p.track_deg, kind: p.kind, on_868: false, on_1090: false });
                     let _ = write!(q, ", alt_m={alt}");
                 }
                 if let Some(c) = p.climb_ms { let _ = write!(q, ", climb_ms={c}"); }
@@ -112,10 +113,31 @@ fn sample(cnf: &str, home: Home) -> Result<(), String> {
     let rows: Vec<String> = sky.iter().filter_map(|(a, f)| {
         let (d, w) = between(home, (f.lat, f.lon));
         let us = ours.get(a);
-        (d < 100.0).then(|| format!("(FROM_UNIXTIME({t:.0}),{:.0},{d:.2},{w:.0},{},{})", f.alt_m, us.is_some() as u8, us.map_or("NULL", |s| s)))
+        (d < 100.0).then(|| format!("(FROM_UNIXTIME({t:.0}),{:.0},{d:.2},{w:.0},{},{},'{a:06X}')", f.alt_m, us.is_some() as u8, us.map_or("NULL", |s| s)))
     }).collect();
     if rows.is_empty() { return Ok(()); }
-    sql(cnf, &format!("INSERT INTO lora_airplain_sky VALUES {}", rows.join(","))).map(|_| ())
+    sql(cnf, &format!("INSERT INTO lora_airplain_sky (ts, alt_m, dist_km, bearing_deg, heard, rssi_dbm, address) VALUES {}", rows.join(","))).map(|_| ())
+}
+
+/// Aircraft with 1090 MHz: extend the row of a flight, or begin a new one.
+fn flights(cnf: &str, home: Home) -> Result<(), String> {
+    let mut q = String::new();
+    for p in net::passes(home, net::now() - 150.0) { // longer than the minute between two calls
+        let f = &p.near;
+        let (km, dir) = between(home, (f.lat, f.lon));
+        if km >= 100.0 { continue; }
+        let (a, same) = (p.address, format!("address='{:06X}' AND last_at > FROM_UNIXTIME({:.0}) - INTERVAL 30 MINUTE", p.address, p.first));
+        let text = |s: &str| format!("NULLIF('{s}','')");
+        let (name, model, kind) = (text(&f.name), text(&f.model), text(f.kind));
+        // min_km last: MariaDB assigns from left to right
+        let _ = writeln!(q, "UPDATE lora_airplain_flight SET last_at=GREATEST(last_at,FROM_UNIXTIME({:.0})), name=COALESCE({name},name), model=COALESCE({model},model), kind=COALESCE({kind},kind), \
+            min_at=IF({km:.2}<min_km,FROM_UNIXTIME({:.0}),min_at), min_alt_m=IF({km:.2}<min_km,{:.0},min_alt_m), min_dir_deg=IF({km:.2}<min_km,{dir:.0},min_dir_deg), min_km=LEAST(min_km,{km:.2}) \
+            WHERE {same} ORDER BY last_at DESC LIMIT 1;", p.last, f.t, f.alt_m);
+        let _ = writeln!(q, "INSERT INTO lora_airplain_flight (address, name, model, kind, first_at, last_at, min_at, min_km, min_alt_m, min_dir_deg) \
+            SELECT '{a:06X}', {name}, {model}, {kind}, FROM_UNIXTIME({:.0}), FROM_UNIXTIME({:.0}), FROM_UNIXTIME({:.0}), {km:.2}, {:.0}, {dir:.0} FROM DUAL \
+            WHERE NOT EXISTS (SELECT 1 FROM lora_airplain_flight WHERE {same});", p.first, p.last, f.t, f.alt_m);
+    }
+    if q.is_empty() { Ok(()) } else { sql(cnf, &q).map(|_| ()) }
 }
 
 fn answer(mut c: std::net::TcpStream, cnf: &str, home: Home) -> std::io::Result<()> {

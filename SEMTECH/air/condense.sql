@@ -16,4 +16,5 @@ FROM lora_airplain_reception WHERE day >= @from AND day < @until GROUP BY 1, 2, 
 
 DELETE FROM lora_airplain WHERE ts < LEAST(@until, CURDATE() - INTERVAL 360 DAY);
 DELETE FROM lora_airplain_sky WHERE ts < LEAST(@until, CURDATE() - INTERVAL 360 DAY);
+DELETE FROM lora_airplain_flight WHERE last_at < CURDATE() - INTERVAL 360 DAY;
 COMMIT;

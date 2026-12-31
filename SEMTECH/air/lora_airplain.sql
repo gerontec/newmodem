@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS lora_airplain (
 );
 
 -- Coverage: once a minute, every flying aircraft that the Open Glider Network hears on
--- 868 MHz within 100 km, and whether we heard it too. Without addresses.
+-- 868 MHz within 100 km, and whether we heard it too.
 CREATE TABLE IF NOT EXISTS lora_airplain_sky (
   ts          DATETIME NOT NULL,
   alt_m       INT NOT NULL,
@@ -56,7 +56,29 @@ CREATE TABLE IF NOT EXISTS lora_airplain_sky (
   bearing_deg SMALLINT NOT NULL,
   heard       TINYINT NOT NULL,
   rssi_dbm    SMALLINT COMMENT 'strongest packet in this minute',
-  KEY (ts)
+  address     CHAR(6) COMMENT 'NULL in rows before 2026-12-31',
+  KEY (ts), KEY address (address, ts)
+);
+-- Tables from before the column existed
+ALTER TABLE lora_airplain_sky
+  ADD COLUMN IF NOT EXISTS address CHAR(6) COMMENT 'NULL in rows before 2026-12-31',
+  ADD KEY IF NOT EXISTS address (address, ts);
+
+-- Aircraft in the public data that send on 1090 MHz (ADS-B), mostly jets: one row per
+-- flight within 100 km, with the point closest to the receiver. Not for the coverage.
+CREATE TABLE IF NOT EXISTS lora_airplain_flight (
+  id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  address     CHAR(6) NOT NULL,
+  name        VARCHAR(20) COMMENT 'registration or flight number',
+  model       VARCHAR(20),
+  kind        VARCHAR(20),
+  first_at    DATETIME NOT NULL COMMENT 'local time',
+  last_at     DATETIME NOT NULL COMMENT 'a gap of 30 minutes starts a new flight',
+  min_at      DATETIME NOT NULL COMMENT 'closest to the receiver',
+  min_km      DECIMAL(6,2) NOT NULL COMMENT 'over the ground, between two reports on a straight line',
+  min_alt_m   INT NOT NULL,
+  min_dir_deg SMALLINT NOT NULL,
+  KEY (address, last_at), KEY (min_at), KEY (last_at)
 );
 
 -- Summaries of finished days, kept for good. Single rows are deleted after 360 days (condense.sql).

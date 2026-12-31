@@ -5,7 +5,9 @@ use std::{collections::{HashMap, HashSet, VecDeque}, io::{BufRead, BufReader, Wr
 #[derive(Clone)]
 pub struct Fix { pub t: f64, pub source: &'static str, pub name: String, pub model: String, pub lat: f64, pub lon: f64, pub alt_m: f64, pub kmh: f64, pub track: f64, pub kind: &'static str,
     /// Heard by OGN on 868 MHz, so we could have heard it too
-    pub on_868: bool }
+    pub on_868: bool,
+    /// ADS-B on 1090 MHz, received by OGN
+    pub on_1090: bool }
 
 /// The source of positions from our own receiver: not for comparison
 pub const OURS: &str = "antenna";
@@ -73,6 +75,40 @@ pub fn everything(t: f64) -> Vec<(u32, Fix)> {
     }).collect()
 }
 
+/// The way of an aircraft past the receiver: first and last report, and the closest point.
+pub struct Pass { pub address: u32, pub first: f64, pub last: f64, pub near: Fix }
+
+/// Closest point of a track, on a straight line between two reports at most 90 s apart.
+fn closest(home: (f64, f64), track: &[Fix]) -> Option<Fix> {
+    let km = |f: &Fix| ((f.lon - home.1) * 111.32 * home.0.to_radians().cos(), (f.lat - home.0) * 111.2);
+    let far = |f: &Fix| { let (x, y) = km(f); x.hypot(y) };
+    let between = track.windows(2).filter(|w| w[1].t - w[0].t <= 90.0).map(|w| {
+        let ((x, y), (u, v)) = (km(&w[0]), km(&w[1]));
+        let (dx, dy) = (u - x, v - y);
+        let k = if dx == 0.0 && dy == 0.0 { 0.0 } else { (-(x * dx + y * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0) };
+        let mix = |a: f64, b: f64| a + k * (b - a);
+        Fix { t: mix(w[0].t, w[1].t), lat: mix(w[0].lat, w[1].lat), lon: mix(w[0].lon, w[1].lon), alt_m: mix(w[0].alt_m, w[1].alt_m), ..w[0].clone() }
+    });
+    track.iter().cloned().chain(between).min_by(|a, b| far(a).total_cmp(&far(b)))
+}
+
+/// Aircraft in flight since the time `since` that send on 1090 MHz; some also send on 868 MHz.
+/// Only those in the OGN feed: there we know who does not want to be tracked.
+pub fn passes(home: (f64, f64), since: f64) -> Vec<Pass> {
+    TRACKS.lock().unwrap().iter().flatten().filter_map(|(a, q)| {
+        if !q.iter().any(|f| f.on_1090) { return None; }
+        let mut track: Vec<Fix> = q.iter().filter(|f| f.source != OURS && f.t > since && f.kmh > 20.0).cloned().collect();
+        track.sort_by(|a, b| a.t.total_cmp(&b.t));
+        let mut near = closest(home, &track)?;
+        for o in q.iter().rev() {
+            if near.name.is_empty() { near.name = o.name.clone(); }
+            if near.model.is_empty() { near.model = o.model.clone(); }
+            if near.kind.is_empty() { near.kind = o.kind; }
+        }
+        Some(Pass { address: *a, first: track.first()?.t, last: track.last()?.t, near })
+    }).collect()
+}
+
 /// adsb.lol, asked only while we hear aircraft or somebody looks at the map.
 pub fn ask_adsb(home: (f64, f64)) {
     // Town, not house: two decimals are enough
@@ -84,7 +120,7 @@ pub fn ask_adsb(home: (f64, f64)) {
         let (Some(Ok(id)), Some(lat), Some(lon)) = (a["hex"].as_str().map(|h| u32::from_str_radix(h, 16)), n("lat"), n("lon")) else { continue };
         let s = |k: &str| clean(a[k].as_str().unwrap_or(""));
         add(id, Fix { t: t - n("seen_pos").unwrap_or(0.0), source: "adsb.lol", name: if s("r").is_empty() { s("flight") } else { s("r") }, model: s("t"),
-            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0), kind: "", on_868: false });
+            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0), kind: "", on_868: false, on_1090: false });
     }
 }
 
@@ -122,7 +158,8 @@ fn aprs(l: &str) -> Option<(u32, Fix)> {
         alt_m: p.split_once("/A=")?.1.get(..6)?.parse::<f64>().ok()? * 0.3048,
         kmh: n(30, 33).unwrap_or(0.0) * 1.852, track: n(26, 29).unwrap_or(0.0),
         kind: ["", "glider", "tow plane", "helicopter", "skydiver", "drop plane", "hang glider", "paraglider", "aeroplane", "jet", "", "balloon", "airship", "drone", "", "fixed object"][(flags >> 2 & 15) as usize],
-        on_868: l.split_once('>').is_some_and(|x| ["OGFLR", "OGNTRK", "OGADSL"].iter().any(|s| x.1.starts_with(s))) }))
+        on_868: l.split_once('>').is_some_and(|x| ["OGFLR", "OGNTRK", "OGADSL"].iter().any(|s| x.1.starts_with(s))),
+        on_1090: l.split_once('>').is_some_and(|x| x.1.starts_with("OGADSB")) }))
 }
 
 /// Connect to the first OGN server that has room; a full one says so and hangs up.
@@ -178,10 +215,19 @@ pub fn follow_ogn(home: (f64, f64)) {
 mod tests {
     use super::*;
     #[test]
+    fn closest_point_between_two_reports() {
+        // A jet from west to east, 11.12 km north of the receiver; it passes between the reports
+        let f = |t: f64, lon: f64| Fix { t, source: "OGN", name: String::new(), model: String::new(), lat: 47.78, lon, alt_m: 11000.0, kmh: 900.0, track: 90.0, kind: "jet", on_868: false, on_1090: false };
+        let near = closest((47.68, 11.58), &[f(0.0, 11.48), f(60.0, 11.68)]).unwrap();
+        assert!((near.t - 30.0).abs() < 0.1 && (near.lon - 11.58).abs() < 1e-6);
+        // Not across a long gap
+        assert_eq!(closest((47.68, 11.58), &[f(0.0, 11.48), f(600.0, 11.69)]).unwrap().t, 0.0);
+    }
+    #[test]
     fn aprs_line() {
         let (id, f) = aprs(r"ICA3D117A>OGFLR,qAS,EDMA:/135249h4826.73N\01056.95E^189/086/A=005010 !W23! id213D117A +079fpm +0.5rot 22.8dB").unwrap();
         assert_eq!((id, f.track, f.alt_m.round()), (0x3D117A, 189.0, 1527.0));
-        assert!(f.on_868);
+        assert!(f.on_868 && !f.on_1090);
         assert!((f.lat - 48.44553).abs() < 1e-5 && (f.lon - 10.94922).abs() < 1e-5 && (f.kmh - 159.3).abs() < 0.1);
     }
 }

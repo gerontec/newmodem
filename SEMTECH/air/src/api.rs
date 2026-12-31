@@ -39,6 +39,10 @@ pub fn answer(path: &str, cnf: &str, home: Home, silent_s: Option<u64>) -> (u16,
         "v1/status" => status(cnf, home, silent_s),
         "v1/aircraft" => match number("minutes", 60, 1440) { Some(m) => aircraft(cnf, m), None => return bad("minutes must be 1 to 1440") },
         "v1/sky" => sky(cnf, home),
+        "v1/flights" => match (number("minutes", 60, 1440), number("km", 100, 100)) {
+            (Some(m), Some(km)) => flights(cnf, m, km),
+            _ => return bad("minutes must be 1 to 1440, km 1 to 100"),
+        },
         "v1/coverage" => coverage(cnf),
         "v1/packets" => match number("limit", 50, 500) { Some(n) => packets(cnf, n), None => return bad("limit must be 1 to 500") },
         r => match r.strip_prefix("v1/aircraft/").and_then(|x| x.strip_suffix("/track")) {
@@ -74,6 +78,13 @@ fn aircraft(cnf: &str, minutes: u32) -> Result<Value, String> {
          ROUND(UNIX_TIMESTAMP(MIN(ts))), ROUND(UNIX_TIMESTAMP(MAX(ts))), COUNT(*), MAX(rssi_dbm), {}, {}, {}, {}, {} \
          FROM lora_airplain WHERE ts > NOW() - INTERVAL {minutes} MINUTE AND {SHOWN} GROUP BY address ORDER BY MAX(ts) DESC",
         last("COALESCE(lat,net_lat)"), last("COALESCE(lon,net_lon)"), last("COALESCE(alt_m,net_alt_m)"), last("dist_km"), last("bearing_deg"))).map(Value::from)
+}
+
+/// Aircraft with 1090 MHz, mostly jets, with the point closest to the receiver.
+fn flights(cnf: &str, minutes: u32, km: u32) -> Result<Value, String> {
+    objects(cnf, &["address", "registration", "model", "kind", "first_unix", "last_unix", "min_unix", "min_km", "min_alt_m", "min_dir_deg"], &format!(
+        "SELECT address, name, model, kind, UNIX_TIMESTAMP(first_at), UNIX_TIMESTAMP(last_at), UNIX_TIMESTAMP(min_at), min_km, min_alt_m, min_dir_deg \
+         FROM lora_airplain_flight WHERE last_at > NOW() - INTERVAL {minutes} MINUTE AND min_km <= {km} ORDER BY min_at DESC")).map(Value::from)
 }
 
 fn track(cnf: &str, address: &str, minutes: u32) -> Result<Value, String> {
