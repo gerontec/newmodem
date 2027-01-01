@@ -37,8 +37,13 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
     thread::spawn(move || for s in web.incoming().flatten() { let c = c.clone(); thread::spawn(move || answer(s, &c, home)); });
     thread::spawn(move || net::follow_ogn(home));
     thread::spawn(move || loop {
-        thread::sleep(Duration::from_secs(15));
-        if api::watched() { net::ask_adsb(home); }
+        net::ask_adsb(home, "adsb.fi");
+        thread::sleep(Duration::from_secs(60));
+    });
+    thread::spawn(move || loop {
+        // 480 of the 500 requests a day; if they are used up, ask less often
+        let ok = net::ask_adsb(home, "adsb.lol");
+        thread::sleep(Duration::from_secs(if ok { 180 } else { 900 }));
     });
     let c = cnf.to_string();
     thread::spawn(move || loop {
@@ -47,6 +52,7 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
         if let Err(e) = sample(&c, home) { eprintln!("coverage: {e}"); }
         if let Err(e) = flights(&c, home, false) { eprintln!("flights: {e}"); }
         if let Err(e) = flights(&c, home, true) { eprintln!("FLARM flights: {e}"); }
+        if let Err(e) = report(&c, home) { eprintln!("report: {e}"); }
     });
     let c = cnf.to_string();
     thread::spawn(move || loop {
@@ -70,7 +76,7 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
                 let shown = !p.more.contains(&("stealth", 1.0));
                 if let (Some(alt), true) = (p.alt_m, shown) {
                     net::add(p.address, net::Fix { t: net::now(), source: net::OURS, name: String::new(), model: String::new(), lat: p.lat, lon: p.lon,
-                        alt_m: alt as f64, kmh: p.speed_kmh, track: p.track_deg, kind: p.kind, on_868: false, on_1090: false, on_flarm: false, flight: String::new(), anonymous: false });
+                        alt_m: alt as f64, kmh: p.speed_kmh, track: p.track_deg, kind: p.kind, on_868: false, on_1090: false, on_flarm: false, military: false, mlat: false, system: p.system, flight: String::new(), anonymous: false });
                     let _ = write!(q, ", alt_m={alt}");
                 }
                 if let Some(c) = p.climb_ms { let _ = write!(q, ", climb_ms={c}"); }
@@ -86,7 +92,6 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
 fn compare(cnf: &str, home: Home) -> Result<(), String> {
     let rows = sql(cnf, "SELECT id, address, UNIX_TIMESTAMP(ts), lat, lon FROM lora_airplain WHERE ts > NOW() - INTERVAL 4 MINUTE AND net_source IS NULL")?;
     if rows.is_empty() { return Ok(()); }
-    net::ask_adsb(home);
     let mut q = String::new();
     for r in rows {
         let (Ok(a), Ok(t)) = (u32::from_str_radix(&r[1], 16), r[2].parse()) else { continue };
@@ -120,16 +125,17 @@ fn sample(cnf: &str, home: Home) -> Result<(), String> {
     sql(cnf, &format!("INSERT INTO lora_airplain_sky (ts, alt_m, dist_km, bearing_deg, heard, rssi_dbm, address) VALUES {}", rows.join(","))).map(|_| ())
 }
 
-/// Aircraft with 1090 MHz, or those with FLARM within 5 km: extend the row of a flight, or begin a new one.
-/// FLARM flights get the flag `missing` when we received no packet from them.
+/// Aircraft with 1090 MHz, or those with FLARM within 11 km: extend the row of a flight, or begin a new one.
+/// Every pass with FLARM counts on its own: 5 minutes without a report within 11 km begin a new one.
+/// It gets the flag `missing` when we received no packet, and the minutes of the coverage, all and heard.
 fn flights(cnf: &str, home: Home, flarm: bool) -> Result<(), String> {
-    let (table, max_km) = if flarm { ("lora_airplain_flarm", 5.0) } else { ("lora_airplain_flight", 100.0) };
+    let (table, max_km, gap) = if flarm { ("lora_airplain_flarm", 11.0, 5) } else { ("lora_airplain_flight", 100.0, 30) };
     let mut q = String::new();
-    for p in net::passes(home, net::now() - 150.0, flarm) { // longer than the minute between two calls
+    for p in net::passes(home, net::now() - 150.0, flarm, max_km) { // longer than the minute between two calls
         let f = &p.near;
         let (km, dir) = between(home, (f.lat, f.lon));
         if km > max_km { continue; }
-        let (a, same) = (p.address, format!("address='{:06X}' AND last_at > FROM_UNIXTIME({:.0}) - INTERVAL 30 MINUTE", p.address, p.first));
+        let (a, same) = (p.address, format!("address='{:06X}' AND last_at > FROM_UNIXTIME({:.0}) - INTERVAL {gap} MINUTE", p.address, p.first));
         let text = |s: &str| format!("NULLIF('{s}','')");
         // Jets are not in the device list: registration and type from the register, if the owner allows it
         let known = |c: &str| if flarm || f.anonymous { "NULL".into() } else { format!("(SELECT {c} FROM lora_airplain_register WHERE address='{:06X}' AND hidden=0)", p.address) };
@@ -141,13 +147,48 @@ fn flights(cnf: &str, home: Home, flarm: bool) -> Result<(), String> {
         let _ = writeln!(q, "INSERT INTO {table} (address, name, model, kind, first_at, last_at, min_at, min_km, min_alt_m, min_dir_deg) \
             SELECT '{a:06X}', {name}, {model}, {kind}, FROM_UNIXTIME({:.0}), FROM_UNIXTIME({:.0}), FROM_UNIXTIME({:.0}), {km:.2}, {:.0}, {dir:.0} FROM DUAL \
             WHERE NOT EXISTS (SELECT 1 FROM {table} WHERE {same});", p.first, p.last, f.t, f.alt_m);
+        // 1 only as long as the aircraft never sent its position itself
+        if !flarm { let _ = writeln!(q, "UPDATE lora_airplain_flight SET mlat=LEAST(COALESCE(mlat,1),{}) WHERE {same} ORDER BY last_at DESC LIMIT 1;", p.mlat as u8); }
         if !flarm && !f.flight.is_empty() {
             let _ = writeln!(q, "UPDATE lora_airplain_flight SET flight='{}' WHERE {same} AND NOT EXISTS (SELECT 1 FROM lora_airplain_register r WHERE r.address='{a:06X}' AND hidden=1) ORDER BY last_at DESC LIMIT 1;", f.flight);
         }
     }
+    if !flarm {
+        // Military: by the range of the address, otherwise by the register. There, a civil registration
+        // (A7-HHJ, RA-82034) means an aircraft of the state, such as those of governments.
+        q += "UPDATE lora_airplain_flight f SET military=COALESCE((SELECT country FROM lora_airplain_military_range m WHERE m.military=1 AND CONV(f.address,16,10) BETWEEN m.first AND m.last LIMIT 1), \
+            (SELECT IF(r.registration REGEXP '^([A-Z0-9]{1,2}-[A-Z]{3,4}|RA-[0-9]+)$', 'XS', COALESCE((SELECT country FROM lora_airplain_military_range m WHERE m.military=0 AND CONV(f.address,16,10) BETWEEN m.first AND m.last LIMIT 1), 'ZZ')) \
+            FROM lora_airplain_register r WHERE r.address=CONVERT(f.address USING ascii) AND r.military=1)) WHERE last_at > NOW() - INTERVAL 10 MINUTE;";
+    }
     if flarm {
-        q += "UPDATE lora_airplain_flarm f SET missing = NOT EXISTS (SELECT 1 FROM lora_airplain l WHERE l.address=f.address \
-            AND l.ts BETWEEN f.first_at - INTERVAL 1 MINUTE AND f.last_at + INTERVAL 1 MINUTE) WHERE last_at > NOW() - INTERVAL 10 MINUTE;";
+        let minutes = |what: &str| format!("(SELECT {what} FROM lora_airplain_sky s WHERE s.address=f.address AND s.dist_km<={max_km} \
+            AND s.ts BETWEEN f.first_at - INTERVAL 30 SECOND AND f.last_at + INTERVAL 30 SECOND)");
+        let _ = write!(q, "UPDATE lora_airplain_flarm f SET minutes={}, minutes_heard={}, missing = NOT EXISTS (SELECT 1 FROM lora_airplain l WHERE l.address=f.address \
+            AND l.ts BETWEEN f.first_at - INTERVAL 1 MINUTE AND f.last_at + INTERVAL 1 MINUTE) WHERE last_at > NOW() - INTERVAL 10 MINUTE;", minutes("COUNT(*)"), minutes("COALESCE(SUM(s.heard),0)"));
+    }
+    if q.is_empty() { Ok(()) } else { sql(cnf, &q).map(|_| ()) }
+}
+
+/// Flights within 25 km for the monthly report, one row per radio system and one for all of them.
+fn report(cnf: &str, home: Home) -> Result<(), String> {
+    let mut q = String::new();
+    for (system, p) in net::by_system(home, net::now() - 150.0, 25.0) { // longer than the minute between two calls
+        let (km, dir) = between(home, (p.near.lat, p.near.lon));
+        // 0 is "unknown" in the feed, north is 360
+        let track = if p.near.track > 0.0 { format!("{:.0}", p.near.track) } else { "NULL".into() };
+        let same = format!("system='{system}' AND address='{:06X}' AND last_at > FROM_UNIXTIME({:.0}) - INTERVAL 30 MINUTE", p.address, p.first);
+        // min_km last: MariaDB assigns from left to right
+        let _ = writeln!(q, "UPDATE lora_airplain_report SET last_at=GREATEST(last_at,FROM_UNIXTIME({:.0})), track_deg=IF({km:.2}<min_km,{track},track_deg), dir_deg=IF({km:.2}<min_km,{dir:.0},dir_deg), \
+            min_km=LEAST(min_km,{km:.2}) WHERE {same} ORDER BY last_at DESC LIMIT 1;", p.last);
+        let _ = writeln!(q, "INSERT INTO lora_airplain_report (system, address, first_at, last_at, min_km, track_deg, dir_deg) \
+            SELECT '{system}', '{:06X}', FROM_UNIXTIME({:.0}), FROM_UNIXTIME({:.0}), {km:.2}, {track}, {dir:.0} FROM DUAL \
+            WHERE NOT EXISTS (SELECT 1 FROM lora_airplain_report WHERE {same});", p.address, p.first, p.last);
+    }
+    // Rows from the minutes before we knew that the device reports impossible places
+    for a in net::ghosts() {
+        for table in ["lora_airplain_report", "lora_airplain_flarm"] {
+            let _ = writeln!(q, "DELETE FROM {table} WHERE address='{a:06X}' AND last_at > NOW() - INTERVAL 1 HOUR;");
+        }
     }
     if q.is_empty() { Ok(()) } else { sql(cnf, &q).map(|_| ()) }
 }

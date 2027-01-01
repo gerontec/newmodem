@@ -7,12 +7,9 @@ use std::{collections::HashMap, sync::atomic::{AtomicU64, Ordering}};
 const SHOWN: &str = "COALESCE(stealth,0)=0";
 static ASKED: AtomicU64 = AtomicU64::new(0);
 
-/// Is somebody looking at the airspace? Only then adsb.lol is asked.
-pub fn watched() -> bool { net::now() as u64 - ASKED.load(Ordering::Relaxed).min(net::now() as u64) < 60 }
-
 /// Rows as JSON objects; numbers become numbers, except in the columns that are text.
 fn objects(cnf: &str, columns: &[&str], q: &str) -> Result<Vec<Value>, String> {
-    const TEXT: [&str; 10] = ["flight", "operator", "operator_country", "address", "system", "kind", "registration", "model", "time", "source"];
+    const TEXT: [&str; 12] = ["owner", "flight", "operator", "operator_country", "address", "system", "kind", "registration", "model", "time", "source", "country"];
     Ok(sql(cnf, q)?.into_iter().map(|r| Value::Object(columns.iter().zip(r).map(|(c, v)| (c.to_string(), match v {
         v if v.is_empty() => Value::Null,
         v if TEXT.contains(c) => json!(v),
@@ -45,6 +42,9 @@ pub fn answer(path: &str, cnf: &str, home: Home, silent_s: Option<u64>) -> (u16,
         },
         "v1/flarm" => match number("minutes", 60, 1440) { Some(m) => flarm(cnf, m), None => return bad("minutes must be 1 to 1440") },
         "v1/coverage" => coverage(cnf),
+        "v1/report" => report(cnf),
+        "v1/days" => days(cnf),
+        "v1/military" => military(cnf),
         "v1/packets" => match number("limit", 50, 500) { Some(n) => packets(cnf, n), None => return bad("limit must be 1 to 500") },
         r => match r.strip_prefix("v1/aircraft/").and_then(|x| x.strip_suffix("/track")) {
             // Only six hex digits reach the database
@@ -59,6 +59,41 @@ pub fn answer(path: &str, cnf: &str, home: Home, silent_s: Option<u64>) -> (u16,
         Ok(v) => (200, v.to_string()),
         Err(e) => { eprintln!("api: {e}"); (503, json!({ "error": "database not available" }).to_string()) }
     }
+}
+
+/// Flights within 25 km by month, radio system and direction of flight, with averages; sums of the years after more than one year.
+fn report(cnf: &str) -> Result<Value, String> {
+    // The current month from the single rows, older months from their counts
+    const COUNTS: &str = "(SELECT month, system, heading, flights FROM lora_airplain_month WHERE month < DATE_FORMAT(CURDATE(),'%Y-%m-01') \
+        UNION ALL SELECT DATE(DATE_FORMAT(CURDATE(),'%Y-%m-01')), system, COALESCE(FLOOR((track_deg+45)/90) MOD 4, 9), 1 FROM lora_airplain_report WHERE archive = 0 AND first_at >= DATE_FORMAT(CURDATE(),'%Y-%m-01')) m";
+    // Days of the period so far; today counts as a whole day. December 2026 has only its last day
+    let rows = |len: u32, start: &str, unit: &str, more: &str| objects(cnf, &["time", "system", "flights", "north", "east", "south", "west", "unknown", "daily"], &format!(
+        "SELECT LEFT(month,{len}), system, SUM(flights), SUM(IF(heading=0,flights,0)), SUM(IF(heading=1,flights,0)), SUM(IF(heading=2,flights,0)), SUM(IF(heading=3,flights,0)), SUM(IF(heading=9,flights,0)), \
+         ROUND(SUM(flights)/DATEDIFF(LEAST(CURDATE() + INTERVAL 1 DAY, MIN({start}) + INTERVAL 1 {unit}), MIN({start})), 1) \
+         FROM {COUNTS} {more} GROUP BY 1, 2 ORDER BY 1 DESC, system"));
+    // Averages over finished months and years only: a month that has just begun would pull them down
+    let average = objects(cnf, &["system", "daily", "monthly", "yearly"], &format!(
+        "SELECT system, ROUND(SUM(flights)/(DATEDIFF(CURDATE(),'2027-01-01')+1), 1), \
+         ROUND(SUM(IF(month < DATE_FORMAT(CURDATE(),'%Y-%m-01'),flights,0))/NULLIF(TIMESTAMPDIFF(MONTH,'2027-01-01',CURDATE()),0), 1), \
+         ROUND(SUM(IF(YEAR(month) < YEAR(CURDATE()),flights,0))/NULLIF(YEAR(CURDATE())-2027,0), 1) FROM {COUNTS} WHERE month >= '2027-01-01' GROUP BY 1 ORDER BY 1"))?;
+    Ok(json!({ "since": "2027-01-01", "km": 25, "average": average, "months": rows(7, "month", "MONTH", "")?.into_iter().map(|mut r| { if r["time"] == "2026-12" { r["daily"] = r["flights"].clone(); } r }).collect::<Vec<_>>(),
+        "years": rows(4, "MAKEDATE(YEAR(month),1)", "YEAR", "WHERE CURDATE() >= '2028-01-01' AND month >= '2027-01-01'")? }))
+}
+
+/// The last 30 finished days for the RSS feed: flights within 25 km by radio system, and how many aircraft we heard.
+fn days(cnf: &str) -> Result<Value, String> {
+    objects(cnf, &["time", "system", "flights", "aircraft_heard"], &format!(
+        "SELECT d, system, n, (SELECT COUNT(DISTINCT address) FROM lora_airplain WHERE ts >= d AND ts < d + INTERVAL 1 DAY AND {SHOWN}) \
+         FROM (SELECT DATE(first_at) d, system, COUNT(*) n FROM lora_airplain_report WHERE archive = 0 AND first_at >= GREATEST('2027-01-01', CURDATE() - INTERVAL 30 DAY) AND first_at < CURDATE() GROUP BY 1, 2) x ORDER BY d DESC, system")).map(Value::from)
+}
+
+/// Military flights with 1090 MHz by month and country; country ALL: all flights, civil ones too, to compare.
+fn military(cnf: &str) -> Result<Value, String> {
+    objects(cnf, &["time", "country", "km25", "km100", "km100_mlat"],
+        "SELECT LEFT(month,7), country, km25, km100, km100_mlat FROM lora_airplain_military_month WHERE month < DATE_FORMAT(CURDATE(),'%Y-%m-01') \
+         UNION ALL SELECT LEFT(CURDATE(),7), 'ALL', COALESCE(SUM(min_km <= 25),0), COUNT(*), COALESCE(SUM(mlat = 1),0) FROM lora_airplain_flight WHERE archive = 0 AND min_at >= DATE_FORMAT(CURDATE(),'%Y-%m-01') \
+         UNION ALL SELECT LEFT(CURDATE(),7), military, SUM(min_km <= 25), COUNT(*), COALESCE(SUM(mlat = 1),0) FROM lora_airplain_flight WHERE archive = 0 AND min_at >= DATE_FORMAT(CURDATE(),'%Y-%m-01') AND military IS NOT NULL GROUP BY military \
+         ORDER BY 1 DESC, 4 DESC").map(Value::from)
 }
 
 fn status(cnf: &str, home: Home, silent_s: Option<u64>) -> Result<Value, String> {
@@ -83,15 +118,16 @@ fn aircraft(cnf: &str, minutes: u32) -> Result<Value, String> {
 
 /// Aircraft with 1090 MHz, mostly jets, with the point closest to the receiver.
 fn flights(cnf: &str, minutes: u32, km: u32) -> Result<Value, String> {
-    objects(cnf, &["address", "flight", "operator", "operator_country", "registration", "model", "kind", "first_unix", "last_unix", "min_unix", "min_km", "min_alt_m", "min_dir_deg"], &format!(
-        "SELECT address, flight, o.name, o.country, f.name, model, kind, UNIX_TIMESTAMP(first_at), UNIX_TIMESTAMP(last_at), UNIX_TIMESTAMP(min_at), min_km, min_alt_m, min_dir_deg \
-         FROM lora_airplain_flight f LEFT JOIN lora_airplain_operator o ON o.code = IF(flight REGEXP '^[A-Z]{{3}}[0-9]', LEFT(flight,3), NULL) WHERE last_at > NOW() - INTERVAL {minutes} MINUTE AND min_km <= {km} ORDER BY min_at DESC")).map(Value::from)
+    objects(cnf, &["address", "flight", "operator", "operator_country", "owner", "registration", "model", "kind", "first_unix", "last_unix", "min_unix", "min_km", "min_alt_m", "min_dir_deg"], &format!(
+        "SELECT f.address, flight, o.name, o.country, IF(f.name IS NULL, NULL, r.owner), f.name, f.model, kind, UNIX_TIMESTAMP(first_at), UNIX_TIMESTAMP(last_at), UNIX_TIMESTAMP(min_at), min_km, min_alt_m, min_dir_deg \
+         FROM lora_airplain_flight f LEFT JOIN lora_airplain_operator o ON o.code = IF(flight REGEXP '^[A-Z]{{3}}[0-9]', LEFT(flight,3), NULL) \
+         LEFT JOIN lora_airplain_register r ON r.address = CONVERT(f.address USING ascii) AND r.hidden = 0 WHERE archive = 0 AND last_at > NOW() - INTERVAL {minutes} MINUTE AND min_km <= {km} ORDER BY min_at DESC")).map(Value::from)
 }
 
-/// FLARM flights within 5 km from public data; missing: we received no packet from them.
+/// FLARM flights within 11 km from public data; missing: we received no packet from them.
 fn flarm(cnf: &str, minutes: u32) -> Result<Value, String> {
-    let mut v = objects(cnf, &["address", "registration", "model", "kind", "first_unix", "last_unix", "min_unix", "min_km", "min_alt_m", "min_dir_deg", "missing"], &format!(
-        "SELECT address, name, model, kind, UNIX_TIMESTAMP(first_at), UNIX_TIMESTAMP(last_at), UNIX_TIMESTAMP(min_at), min_km, min_alt_m, min_dir_deg, missing \
+    let mut v = objects(cnf, &["address", "registration", "model", "kind", "first_unix", "last_unix", "min_unix", "min_km", "min_alt_m", "min_dir_deg", "missing", "minutes", "minutes_heard"], &format!(
+        "SELECT address, name, model, kind, UNIX_TIMESTAMP(first_at), UNIX_TIMESTAMP(last_at), UNIX_TIMESTAMP(min_at), min_km, min_alt_m, min_dir_deg, missing, minutes, minutes_heard \
          FROM lora_airplain_flarm WHERE last_at > NOW() - INTERVAL {minutes} MINUTE ORDER BY min_at DESC"))?;
     for f in &mut v { f["missing"] = json!(f["missing"] == 1); }
     Ok(v.into())

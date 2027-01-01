@@ -13,7 +13,7 @@ for r in csv.reader(io.StringIO(load('csv/aircraft.csv.gz')), delimiter=';', quo
     flags = r[3].ljust(4, '0')  # military, interesting, PIA, LADD
     hidden = '1' in flags[2:4]
     owner = ' '.join(r[6].replace('\\', ' ').split())[:230] if len(r) > 6 and not hidden else ''
-    air[r[0].upper()] = (clean(r[1], 20), clean(r[4] or r[2], 40), int(hidden), owner or r'\N')
+    air[r[0].upper()] = (clean(r[1], 20), clean(r[4] or r[2], 40), int(hidden), owner or r'\N', int(flags[0] == '1'))
 ops = {k: (clean(v['n'], 80), clean(v['c'], 40)) for k, v in json.loads(load('master/db/operators.js')).items() if re.fullmatch('[A-Z]{3}', k)}
 if len(air) < 300000 or len(ops) < 1000: sys.exit(f'too little data: {len(air)} aircraft, {len(ops)} airlines; nothing changed')
 q = ''

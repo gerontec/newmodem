@@ -1,5 +1,5 @@
-//! Public flight data for comparison: the live feed of the Open Glider Network and
-//! adsb.lol. Only aircraft that we heard ourselves are looked up.
+//! Public flight data for comparison: the live feed of the Open Glider Network, and
+//! adsb.fi and adsb.lol for what is missing there.
 use std::{collections::{HashMap, HashSet, VecDeque}, io::{BufRead, BufReader, Write}, net::{TcpStream, ToSocketAddrs}, process::Command, sync::Mutex, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone)]
@@ -10,6 +10,12 @@ pub struct Fix { pub t: f64, pub source: &'static str, pub name: String, pub mod
     pub on_1090: bool,
     /// FLARM, received by OGN
     pub on_flarm: bool,
+    /// Marked as military by adsb.fi or adsb.lol
+    pub military: bool,
+    /// The aircraft does not send its position; the network has calculated it from the running times
+    pub mlat: bool,
+    /// Radio system for the report: "FLARM"; empty if it is none, such as an app that reports over the internet
+    pub system: &'static str,
     /// Callsign, sent in the open on 1090 MHz: "DLH5KL"
     pub flight: String,
     /// In the device list of OGN, but the owner does not want the registration to be shown
@@ -17,6 +23,9 @@ pub struct Fix { pub t: f64, pub source: &'static str, pub name: String, pub mod
 
 /// The source of positions from our own receiver: not for comparison
 pub const OURS: &str = "antenna";
+
+/// Radio systems in the report, and the names of their reports in the OGN feed. ALL: each flight once, whatever it sends.
+const SYSTEMS: [(&str, &str); 7] = [("ALL", ""), ("ADS-B", "OGADSB"), ("FLARM", "OGFLR"), ("ADS-L", "OGADSL"), ("OGN", "OGNTRK"), ("FANET", "OGNFNT"), ("PilotAware", "OGPAW")];
 
 type Tracks = HashMap<u32, VecDeque<Fix>>;
 pub static TRACKS: Mutex<Option<Tracks>> = Mutex::new(None);
@@ -46,6 +55,12 @@ fn jump(a: &Fix, b: &Fix) -> bool {
 /// Three jumps within an hour: not a real flight.
 fn ghost(address: u32, t: f64) -> bool {
     JUMPS.lock().unwrap().as_ref().and_then(|j| j.get(&address)).is_some_and(|q| q.iter().filter(|x| t - **x < 3600.0).count() >= 3)
+}
+
+/// All devices of this kind now. After a restart it takes some minutes until they are known again.
+pub fn ghosts() -> Vec<u32> {
+    let all: Vec<u32> = JUMPS.lock().unwrap().iter().flatten().map(|(a, _)| *a).collect();
+    all.into_iter().filter(|a| ghost(*a, now())).collect()
 }
 
 pub fn add(address: u32, f: Fix) {
@@ -104,7 +119,15 @@ pub fn everything(t: f64) -> Vec<(u32, Fix)> {
 }
 
 /// The way of an aircraft past the receiver: first and last report, and the closest point.
-pub struct Pass { pub address: u32, pub first: f64, pub last: f64, pub near: Fix }
+pub struct Pass { pub address: u32, pub first: f64, pub last: f64, pub near: Fix,
+    /// Never sent its position itself
+    pub mlat: bool }
+
+/// Time of the first and the last report within `km`; `near` if it was closer only between two reports.
+fn inside(home: (f64, f64), track: &[Fix], km: f64, near: f64) -> (f64, f64) {
+    track.iter().filter(|f| ((f.lon - home.1) * 111.32 * home.0.to_radians().cos()).hypot((f.lat - home.0) * 111.2) <= km)
+        .fold((near, near), |(a, b), f| (a.min(f.t), b.max(f.t)))
+}
 
 /// Closest point of a track, on a straight line between two reports at most 90 s apart.
 fn closest(home: (f64, f64), track: &[Fix]) -> Option<Fix> {
@@ -121,10 +144,11 @@ fn closest(home: (f64, f64), track: &[Fix]) -> Option<Fix> {
 }
 
 /// Aircraft in flight since the time `since` that send on 1090 MHz (some also send on 868 MHz), or those with FLARM.
-/// Only those in the OGN feed: there we know who does not want to be tracked.
-pub fn passes(home: (f64, f64), since: f64, flarm: bool) -> Vec<Pass> {
+/// Only those in the OGN feed: there we know who does not want to be tracked; and military ones from adsb.fi and adsb.lol.
+/// With FLARM, first and last report are those within `max_km`.
+pub fn passes(home: (f64, f64), since: f64, flarm: bool, max_km: f64) -> Vec<Pass> {
     TRACKS.lock().unwrap().iter().flatten().filter_map(|(a, q)| {
-        if !q.iter().any(|f| if flarm { f.on_flarm } else { f.on_1090 }) || ghost(*a, now()) { return None; }
+        if !q.iter().any(|f| if flarm { f.on_flarm } else { f.on_1090 || f.military }) || ghost(*a, now()) { return None; }
         // Helicopters and paragliders with FLARM can be slow in the air
         let flies = |f: &Fix| f.kmh > 20.0 || flarm && f.kmh > 3.0 && matches!(f.kind, "paraglider" | "hang glider" | "balloon" | "helicopter");
         let mut track: Vec<Fix> = q.iter().filter(|f| f.source != OURS && f.t > since && flies(f)).cloned().collect();
@@ -137,23 +161,61 @@ pub fn passes(home: (f64, f64), since: f64, flarm: bool) -> Vec<Pass> {
             if near.model.is_empty() { near.model = o.model.clone(); }
             if near.kind.is_empty() { near.kind = o.kind; }
         }
-        Some(Pass { address: *a, first: track.first()?.t, last: track.last()?.t, near })
+        let (first, last) = if flarm { inside(home, &track, max_km, near.t) } else { (track.first()?.t, track.last()?.t) };
+        let mlat = track.iter().all(|f| f.mlat);
+        Some(Pass { address: *a, first, last, near, mlat })
     }).collect()
 }
 
-/// adsb.lol, asked only while we hear aircraft or somebody looks at the map.
-pub fn ask_adsb(home: (f64, f64)) {
-    // Town, not house: two decimals are enough
-    let url = format!("https://api.adsb.lol/v2/point/{:.2}/{:.2}/60", home.0, home.1);
-    let Some(d) = curl(&url).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return eprintln!("no answer from adsb.lol") };
-    let t = now();
-    for a in d["ac"].as_array().into_iter().flatten() {
-        let n = |k: &str| a[k].as_f64();
-        let (Some(Ok(id)), Some(lat), Some(lon)) = (a["hex"].as_str().map(|h| u32::from_str_radix(h, 16)), n("lat"), n("lon")) else { continue };
-        let s = |k: &str| clean(a[k].as_str().unwrap_or(""));
-        add(id, Fix { t: t - n("seen_pos").unwrap_or(0.0), source: "adsb.lol", name: if s("r").is_empty() { s("flight") } else { s("r") }, model: s("t"),
-            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0), kind: "", on_868: false, on_1090: false, on_flarm: false, flight: String::new(), anonymous: false });
+/// For the report: aircraft within `km` since the time `since`, for each radio system.
+/// From the OGN feed and from our own receiver; adsb.fi and adsb.lol do not count.
+pub fn by_system(home: (f64, f64), since: f64, km: f64) -> Vec<(&'static str, Pass)> {
+    let mut v = Vec::new();
+    for (a, q) in TRACKS.lock().unwrap().iter().flatten() {
+        if ghost(*a, now()) { continue; }
+        for (system, _) in SYSTEMS {
+            let slow = |f: &Fix| f.kmh > 3.0 && matches!(f.kind, "paraglider" | "hang glider" | "balloon" | "helicopter");
+            let mut track: Vec<Fix> = q.iter().filter(|f| f.t > since && (f.kmh > 20.0 || slow(f)) && !f.system.is_empty() && (system == "ALL" || f.system == system)).cloned().collect();
+            track.sort_by(|a, b| a.t.total_cmp(&b.t));
+            let Some(near) = closest(home, &track) else { continue };
+            let far = ((near.lon - home.1) * 111.32 * home.0.to_radians().cos()).hypot((near.lat - home.0) * 111.2);
+            if far > km { continue; }
+            let (first, last) = inside(home, &track, km, near.t);
+            v.push((system, Pass { address: *a, first, last, near, mlat: false }));
+        }
     }
+    v
+}
+
+/// Two open networks, for what the OGN feed does not have: above all aircraft that do not send their position, which
+/// the network calculates (MLAT), many of them military. adsb.fi allows one request a second, for non-commercial use
+/// with a link; adsb.lol 500 a day. Answers whether it worked.
+pub fn ask_adsb(home: (f64, f64), source: &'static str) -> bool {
+    // Town, not house: two decimals are enough. 54 nautical miles = 100 km
+    let url = match source {
+        "adsb.fi" => format!("https://opendata.adsb.fi/api/v3/lat/{:.2}/lon/{:.2}/dist/54", home.0, home.1),
+        _ => format!("https://api.adsb.lol/v2/point/{:.2}/{:.2}/54", home.0, home.1),
+    };
+    let Some(d) = curl(&url).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { eprintln!("no answer from {source}"); return false };
+    for (id, f) in adsb(&d, now(), source) {
+        // Only what is missing: nothing newer than a minute from OGN, and nothing just now from the other network
+        let known = TRACKS.lock().unwrap().as_ref().and_then(|t| t.get(&id)).is_some_and(|q| q.iter().any(|o|
+            o.source == "OGN" && f.t - o.t < 60.0 || o.source != "OGN" && o.source != OURS && f.t - o.t < 5.0));
+        if !known { add(id, f); }
+    }
+    true
+}
+
+fn adsb(d: &serde_json::Value, t: f64, source: &'static str) -> Vec<(u32, Fix)> {
+    d["ac"].as_array().into_iter().flatten().filter_map(|a| {
+        let n = |k: &str| a[k].as_f64();
+        let s = |k: &str| clean(a[k].as_str().unwrap_or(""));
+        let (id, lat, lon) = (u32::from_str_radix(a["hex"].as_str()?, 16).ok()?, n("lat")?, n("lon")?);
+        if a["alt_baro"] == "ground" { return None; }
+        Some((id, Fix { t: t - n("seen_pos").unwrap_or(0.0), source, name: if s("r").is_empty() { s("flight") } else { s("r") }, model: s("t"),
+            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0), kind: "", on_868: false, on_1090: false, on_flarm: false,
+            military: a["dbFlags"].as_u64().unwrap_or(0) & 1 == 1, mlat: a["type"] == "mlat", system: "", flight: s("flight").chars().filter(char::is_ascii_alphanumeric).take(8).collect(), anonymous: false }))
+    }).collect()
 }
 
 /// The device list of OGN: names, who does not want to be tracked, and who does not want to be named.
@@ -201,6 +263,8 @@ fn aprs(l: &str) -> Option<(u32, Fix)> {
         on_868: l.split_once('>').is_some_and(|x| ["OGFLR", "OGNTRK", "OGADSL"].iter().any(|s| x.1.starts_with(s))),
         on_1090: l.split_once('>').is_some_and(|x| x.1.starts_with("OGADSB")),
         on_flarm: l.split_once('>').is_some_and(|x| x.1.starts_with("OGFLR")),
+        military: false, mlat: false,
+        system: l.split_once('>').and_then(|x| SYSTEMS.iter().find(|s| !s.1.is_empty() && x.1.starts_with(s.1))).map_or("", |s| s.0),
         flight: callsign(p), anonymous: false }))
 }
 
@@ -260,28 +324,60 @@ mod tests {
     #[test]
     fn closest_point_between_two_reports() {
         // A jet from west to east, 11.12 km north of the receiver; it passes between the reports
-        let f = |t: f64, lon: f64| Fix { t, source: "OGN", name: String::new(), model: String::new(), lat: 47.78, lon, alt_m: 11000.0, kmh: 900.0, track: 90.0, kind: "jet", on_868: false, on_1090: false, on_flarm: false, flight: String::new(), anonymous: false };
+        let f = |t: f64, lon: f64| Fix { t, source: "OGN", name: String::new(), model: String::new(), lat: 47.78, lon, alt_m: 11000.0, kmh: 900.0, track: 90.0, kind: "jet", on_868: false, on_1090: false, on_flarm: false, military: false, mlat: false, system: "", flight: String::new(), anonymous: false };
         let near = closest((47.68, 11.58), &[f(0.0, 11.48), f(60.0, 11.68)]).unwrap();
         assert!((near.t - 30.0).abs() < 0.1 && (near.lon - 11.58).abs() < 1e-6);
+        // Within 12 km only between the reports, within 14 km at both of them, never outside
+        let track = [f(0.0, 11.48), f(60.0, 11.68), f(120.0, 11.88)];
+        assert_eq!(inside((47.68, 11.58), &track, 12.0, near.t), (near.t, near.t));
+        assert_eq!(inside((47.68, 11.58), &track, 14.0, near.t), (0.0, 60.0));
         // Not across a long gap
         assert_eq!(closest((47.68, 11.58), &[f(0.0, 11.48), f(600.0, 11.69)]).unwrap().t, 0.0);
     }
     #[test]
+    fn adsb_answer() {
+        let d = serde_json::json!({"ac": [
+            {"hex": "ae07f7", "type": "mlat", "flight": "RCH443  ", "r": "97-0045", "t": "C17", "dbFlags": 1, "lat": 60.1, "lon": 11.58, "alt_baro": 31000, "gs": 440.0, "track": 120.5, "seen_pos": 1.7},
+            {"hex": "3c0001", "type": "adsb_icao", "lat": 60.1, "lon": 11.58, "alt_baro": "ground", "gs": 12.0},
+            {"hex": "3c0002", "type": "mode_s", "alt_baro": 9000}]});
+        let t = now();
+        let v = adsb(&d, t, "adsb.fi");
+        assert_eq!(v.len(), 1); // on the ground, and without a place
+        let (id, f) = v[0].clone();
+        assert!(f.military && f.mlat && f.flight == "RCH443" && f.name == "97-0045" && (f.alt_m - 9448.8).abs() < 0.1 && (t - f.t - 1.7).abs() < 1e-3);
+        add(id, f);
+        let p = passes((60.0, 11.58), t - 60.0, false, 100.0);
+        assert!(p.iter().any(|p| p.address == 0xAE07F7 && p.mlat));
+    }
+    #[test]
+    fn report_counts_each_system() {
+        // Far from the places of the other tests; 20 km and 30 km north of the receiver
+        let f = |lat: f64, system: &'static str| Fix { t: now(), source: "OGN", name: String::new(), model: String::new(), lat, lon: 11.58, alt_m: 1000.0, kmh: 250.0, track: 90.0, kind: "", on_868: false, on_1090: false, on_flarm: false, military: false, mlat: false, system, flight: String::new(), anonymous: false };
+        add(3, f(60.18, "FLARM")); add(3, f(60.18, "ADS-B")); add(4, f(60.27, "FLARM")); add(5, f(60.1, ""));
+        let mut v: Vec<_> = by_system((60.0, 11.58), now() - 60.0, 25.0).into_iter().map(|(s, p)| (s, p.address)).collect();
+        v.sort();
+        assert_eq!(v, [("ADS-B", 3), ("ALL", 3), ("FLARM", 3)]);
+    }
+    #[test]
     fn jumping_device_is_no_flight() {
-        let f = |t: f64, lat: f64| Fix { t, source: "OGN", name: String::new(), model: String::new(), lat, lon: 11.58, alt_m: 1000.0, kmh: 250.0, track: 0.0, kind: "jet", on_868: true, on_1090: false, on_flarm: true, flight: String::new(), anonymous: false };
+        let f = |t: f64, lat: f64| Fix { t, source: "OGN", name: String::new(), model: String::new(), lat, lon: 11.58, alt_m: 1000.0, kmh: 250.0, track: 0.0, kind: "jet", on_868: true, on_1090: false, on_flarm: true, military: false, mlat: false, system: "FLARM", flight: String::new(), anonymous: false };
         let t = now();
         for i in 0..5 { let i = i as f64; add(1, f(t - 50.0 + 10.0 * i, 47.0 + 0.5 * (i % 2.0))); add(2, f(t - 50.0 + 10.0 * i, 47.0 + 0.006 * i)); }
         assert!(ghost(1, t) && !ghost(2, t));
+        assert_eq!(ghosts(), [1]);
         assert_eq!(flying(t - 10.0).iter().map(|x| x.0).collect::<Vec<_>>(), [2]);
     }
     #[test]
     fn aprs_line() {
         let (id, f) = aprs(r"ICA3D117A>OGFLR,qAS,EDMA:/135249h4826.73N\01056.95E^189/086/A=005010 !W23! id213D117A +079fpm +0.5rot 22.8dB").unwrap();
         assert_eq!((id, f.track, f.alt_m.round()), (0x3D117A, 189.0, 1527.0));
-        assert!(f.on_868 && f.on_flarm && !f.on_1090);
+        assert!(f.on_868 && f.on_flarm && !f.on_1090 && f.system == "FLARM");
         assert_eq!(f.flight, "");
         let (_, jet) = aprs(r"ICA3C65CB>OGADSB,qAS,AVX1063:/082924h4832.19N/01145.29E^028/375/A=012312 !W60! id253C65CB +3648fpm FL129.38 A3:DLH5KL Sq1000").unwrap();
-        assert!(jet.on_1090 && jet.flight == "DLH5KL");
+        assert!(jet.on_1090 && jet.flight == "DLH5KL" && jet.system == "ADS-B");
+        // An app over the internet is no radio system
+        let (_, app) = aprs(r"SKYF03714>OGNSKY,qAS,SafeSky:/154635h4318.77N/01331.00E'333/095/A=001847 !W28! id20F03714 +000fpm gps2x3").unwrap();
+        assert_eq!(app.system, "");
         assert!((f.lat - 48.44553).abs() < 1e-5 && (f.lon - 10.94922).abs() < 1e-5 && (f.kmh - 159.3).abs() < 0.1);
     }
 }
