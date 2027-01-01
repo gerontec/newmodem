@@ -33,10 +33,31 @@ fn curl(url: &str) -> Option<Vec<u8>> {
     o.status.success().then_some(o.stdout)
 }
 
+/// Jumps of an address, as times: some devices with a fault report places all over the map, day and night.
+static JUMPS: Mutex<Option<HashMap<u32, VecDeque<f64>>>> = Mutex::new(None);
+
+/// More than 3 km, and faster than any aircraft with FLARM.
+fn jump(a: &Fix, b: &Fix) -> bool {
+    let (y, x) = ((b.lat - a.lat) * 111.2, (b.lon - a.lon) * 111.32 * a.lat.to_radians().cos());
+    let km = x.hypot(y);
+    km > 3.0 && km / (b.t - a.t).abs().max(1.0) * 3600.0 > 800.0
+}
+
+/// Three jumps within an hour: not a real flight.
+fn ghost(address: u32, t: f64) -> bool {
+    JUMPS.lock().unwrap().as_ref().and_then(|j| j.get(&address)).is_some_and(|q| q.iter().filter(|x| t - **x < 3600.0).count() >= 3)
+}
+
 pub fn add(address: u32, f: Fix) {
     let mut g = TRACKS.lock().unwrap();
     let t = g.get_or_insert_with(HashMap::new);
     let q = t.entry(address).or_default();
+    if f.on_868 && q.iter().rev().find(|o| o.on_868).is_some_and(|o| jump(o, &f)) {
+        let mut j = JUMPS.lock().unwrap();
+        let j = j.get_or_insert_with(HashMap::new).entry(address).or_default();
+        j.push_back(f.t);
+        if j.len() > 3 { j.pop_front(); }
+    }
     q.push_back(f);
     if q.len() > 200 { q.pop_front(); }
     if t.len() > 5000 { let old = now() - 1800.0; t.retain(|_, q| q.back().is_some_and(|f| f.t > old)); }
@@ -58,7 +79,7 @@ pub fn at(address: u32, t: f64) -> Option<(Fix, f64)> {
 pub fn flying(t: f64) -> Vec<(u32, Fix)> {
     TRACKS.lock().unwrap().iter().flatten().filter_map(|(a, q)| {
         let f = q.iter().filter(|f| f.on_868).min_by(|a, b| (a.t - t).abs().total_cmp(&(b.t - t).abs()))?;
-        ((f.t - t).abs() < 30.0 && f.kmh > 20.0).then(|| (*a, f.clone()))
+        ((f.t - t).abs() < 30.0 && f.kmh > 20.0 && !ghost(*a, t)).then(|| (*a, f.clone()))
     }).collect()
 }
 
@@ -68,7 +89,7 @@ pub fn everything(t: f64) -> Vec<(u32, Fix)> {
         let f = q.iter().max_by(|a, b| a.t.total_cmp(&b.t))?;
         // Paragliders can stand still in the wind; the ones on the ground are not wanted
         let slow = matches!(f.kind, "paraglider" | "hang glider" | "balloon" | "helicopter");
-        (t - f.t < 60.0 && (f.kmh > 20.0 || slow && f.kmh > 3.0)).then(|| {
+        (t - f.t < 60.0 && !ghost(*a, t) && (f.kmh > 20.0 || slow && f.kmh > 3.0)).then(|| {
             let mut f = f.clone();
             // Name and type can be in an older report
             for o in q.iter().rev() {
@@ -103,7 +124,7 @@ fn closest(home: (f64, f64), track: &[Fix]) -> Option<Fix> {
 /// Only those in the OGN feed: there we know who does not want to be tracked.
 pub fn passes(home: (f64, f64), since: f64, flarm: bool) -> Vec<Pass> {
     TRACKS.lock().unwrap().iter().flatten().filter_map(|(a, q)| {
-        if !q.iter().any(|f| if flarm { f.on_flarm } else { f.on_1090 }) { return None; }
+        if !q.iter().any(|f| if flarm { f.on_flarm } else { f.on_1090 }) || ghost(*a, now()) { return None; }
         // Helicopters and paragliders with FLARM can be slow in the air
         let flies = |f: &Fix| f.kmh > 20.0 || flarm && f.kmh > 3.0 && matches!(f.kind, "paraglider" | "hang glider" | "balloon" | "helicopter");
         let mut track: Vec<Fix> = q.iter().filter(|f| f.source != OURS && f.t > since && flies(f)).cloned().collect();
@@ -244,6 +265,14 @@ mod tests {
         assert!((near.t - 30.0).abs() < 0.1 && (near.lon - 11.58).abs() < 1e-6);
         // Not across a long gap
         assert_eq!(closest((47.68, 11.58), &[f(0.0, 11.48), f(600.0, 11.69)]).unwrap().t, 0.0);
+    }
+    #[test]
+    fn jumping_device_is_no_flight() {
+        let f = |t: f64, lat: f64| Fix { t, source: "OGN", name: String::new(), model: String::new(), lat, lon: 11.58, alt_m: 1000.0, kmh: 250.0, track: 0.0, kind: "jet", on_868: true, on_1090: false, on_flarm: true, flight: String::new(), anonymous: false };
+        let t = now();
+        for i in 0..5 { let i = i as f64; add(1, f(t - 50.0 + 10.0 * i, 47.0 + 0.5 * (i % 2.0))); add(2, f(t - 50.0 + 10.0 * i, 47.0 + 0.006 * i)); }
+        assert!(ghost(1, t) && !ghost(2, t));
+        assert_eq!(flying(t - 10.0).iter().map(|x| x.0).collect::<Vec<_>>(), [2]);
     }
     #[test]
     fn aprs_line() {
