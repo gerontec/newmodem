@@ -20,7 +20,7 @@ above its data sheet limit, but is about ten times too slow to read them. The ga
 | `gateway/gain.c` | Shows whether the automatic gain control of the SX1302 attenuates |
 | `air/` | Rust program for the computer: checks and decodes the packets, writes them to MariaDB, compares them with public flight data, shows a report and a map of the reception, and answers a JSON API (`openapi.json`). Flights with 1090 MHz (ADS-B, from the Open Glider Network) are stored with their closest point, callsign, airline, registration and type. FLARM flights within 5 km are stored too, with the flag `missing` when we received nothing from them. Single packets are kept for 360 days, daily summaries for good (`condense.sql`) |
 | `air/lora_airplain.sql` | The database schema; the service creates missing tables and columns when it starts |
-| `air/register.py` | Fills the decoder tables (address to registration, callsign to airline) from [tar1090-db](https://github.com/wiedehopf/tar1090-db), once a week |
+| `air/register.py` | Fills the decoder tables (address to registration, callsign to airline) from [tar1090-db](https://github.com/wiedehopf/tar1090-db), once a day |
 | `watch.py` | Logs both receivers for hours |
 | `pico-overflight.csv` | Burst counts while an aircraft passed |
 | `pico-1090.csv` | The burst counts, 10 s per run |

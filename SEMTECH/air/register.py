@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """register.py DB.CNF: fill the decoder tables lora_airplain_register and lora_airplain_operator
 from tar1090-db (database of Mictronics): address -> registration, type and owner, callsign -> airline.
-Owners are in the public data mostly for the USA; not for aircraft whose owner asked not to be shown. Run it once a week."""
+Owners are in the public data mostly for the USA; not for aircraft whose owner asked not to be shown. Run it once a day."""
 import csv, gzip, io, json, re, subprocess, sys, tempfile, urllib.request
 URL = 'https://github.com/wiedehopf/tar1090-db/raw/'
 def load(p):
