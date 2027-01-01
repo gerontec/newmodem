@@ -45,7 +45,8 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
         thread::sleep(Duration::from_secs(60));
         if let Err(e) = compare(&c, home) { eprintln!("comparison: {e}"); }
         if let Err(e) = sample(&c, home) { eprintln!("coverage: {e}"); }
-        if let Err(e) = flights(&c, home) { eprintln!("flights: {e}"); }
+        if let Err(e) = flights(&c, home, false) { eprintln!("flights: {e}"); }
+        if let Err(e) = flights(&c, home, true) { eprintln!("FLARM flights: {e}"); }
     });
     let c = cnf.to_string();
     thread::spawn(move || loop {
@@ -69,7 +70,7 @@ pub fn run(cnf: &str, home: &str) -> std::io::Result<()> {
                 let shown = !p.more.contains(&("stealth", 1.0));
                 if let (Some(alt), true) = (p.alt_m, shown) {
                     net::add(p.address, net::Fix { t: net::now(), source: net::OURS, name: String::new(), model: String::new(), lat: p.lat, lon: p.lon,
-                        alt_m: alt as f64, kmh: p.speed_kmh, track: p.track_deg, kind: p.kind, on_868: false, on_1090: false });
+                        alt_m: alt as f64, kmh: p.speed_kmh, track: p.track_deg, kind: p.kind, on_868: false, on_1090: false, on_flarm: false, flight: String::new(), anonymous: false });
                     let _ = write!(q, ", alt_m={alt}");
                 }
                 if let Some(c) = p.climb_ms { let _ = write!(q, ", climb_ms={c}"); }
@@ -119,23 +120,34 @@ fn sample(cnf: &str, home: Home) -> Result<(), String> {
     sql(cnf, &format!("INSERT INTO lora_airplain_sky (ts, alt_m, dist_km, bearing_deg, heard, rssi_dbm, address) VALUES {}", rows.join(","))).map(|_| ())
 }
 
-/// Aircraft with 1090 MHz: extend the row of a flight, or begin a new one.
-fn flights(cnf: &str, home: Home) -> Result<(), String> {
+/// Aircraft with 1090 MHz, or those with FLARM within 5 km: extend the row of a flight, or begin a new one.
+/// FLARM flights get the flag `missing` when we received no packet from them.
+fn flights(cnf: &str, home: Home, flarm: bool) -> Result<(), String> {
+    let (table, max_km) = if flarm { ("lora_airplain_flarm", 5.0) } else { ("lora_airplain_flight", 100.0) };
     let mut q = String::new();
-    for p in net::passes(home, net::now() - 150.0) { // longer than the minute between two calls
+    for p in net::passes(home, net::now() - 150.0, flarm) { // longer than the minute between two calls
         let f = &p.near;
         let (km, dir) = between(home, (f.lat, f.lon));
-        if km >= 100.0 { continue; }
+        if km > max_km { continue; }
         let (a, same) = (p.address, format!("address='{:06X}' AND last_at > FROM_UNIXTIME({:.0}) - INTERVAL 30 MINUTE", p.address, p.first));
         let text = |s: &str| format!("NULLIF('{s}','')");
-        let (name, model, kind) = (text(&f.name), text(&f.model), text(f.kind));
+        // Jets are not in the device list: registration and type from the register, if the owner allows it
+        let known = |c: &str| if flarm || f.anonymous { "NULL".into() } else { format!("(SELECT {c} FROM lora_airplain_register WHERE address='{:06X}' AND hidden=0)", p.address) };
+        let (name, model, kind) = (format!("COALESCE({},{})", text(&f.name), known("registration")), format!("COALESCE({},{})", text(&f.model), known("model")), text(f.kind));
         // min_km last: MariaDB assigns from left to right
-        let _ = writeln!(q, "UPDATE lora_airplain_flight SET last_at=GREATEST(last_at,FROM_UNIXTIME({:.0})), name=COALESCE({name},name), model=COALESCE({model},model), kind=COALESCE({kind},kind), \
+        let _ = writeln!(q, "UPDATE {table} SET last_at=GREATEST(last_at,FROM_UNIXTIME({:.0})), name=COALESCE({name},name), model=COALESCE({model},model), kind=COALESCE({kind},kind), \
             min_at=IF({km:.2}<min_km,FROM_UNIXTIME({:.0}),min_at), min_alt_m=IF({km:.2}<min_km,{:.0},min_alt_m), min_dir_deg=IF({km:.2}<min_km,{dir:.0},min_dir_deg), min_km=LEAST(min_km,{km:.2}) \
             WHERE {same} ORDER BY last_at DESC LIMIT 1;", p.last, f.t, f.alt_m);
-        let _ = writeln!(q, "INSERT INTO lora_airplain_flight (address, name, model, kind, first_at, last_at, min_at, min_km, min_alt_m, min_dir_deg) \
+        let _ = writeln!(q, "INSERT INTO {table} (address, name, model, kind, first_at, last_at, min_at, min_km, min_alt_m, min_dir_deg) \
             SELECT '{a:06X}', {name}, {model}, {kind}, FROM_UNIXTIME({:.0}), FROM_UNIXTIME({:.0}), FROM_UNIXTIME({:.0}), {km:.2}, {:.0}, {dir:.0} FROM DUAL \
-            WHERE NOT EXISTS (SELECT 1 FROM lora_airplain_flight WHERE {same});", p.first, p.last, f.t, f.alt_m);
+            WHERE NOT EXISTS (SELECT 1 FROM {table} WHERE {same});", p.first, p.last, f.t, f.alt_m);
+        if !flarm && !f.flight.is_empty() {
+            let _ = writeln!(q, "UPDATE lora_airplain_flight SET flight='{}' WHERE {same} AND NOT EXISTS (SELECT 1 FROM lora_airplain_register r WHERE r.address='{a:06X}' AND hidden=1) ORDER BY last_at DESC LIMIT 1;", f.flight);
+        }
+    }
+    if flarm {
+        q += "UPDATE lora_airplain_flarm f SET missing = NOT EXISTS (SELECT 1 FROM lora_airplain l WHERE l.address=f.address \
+            AND l.ts BETWEEN f.first_at - INTERVAL 1 MINUTE AND f.last_at + INTERVAL 1 MINUTE) WHERE last_at > NOW() - INTERVAL 10 MINUTE;";
     }
     if q.is_empty() { Ok(()) } else { sql(cnf, &q).map(|_| ()) }
 }

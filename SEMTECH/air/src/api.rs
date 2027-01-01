@@ -12,7 +12,7 @@ pub fn watched() -> bool { net::now() as u64 - ASKED.load(Ordering::Relaxed).min
 
 /// Rows as JSON objects; numbers become numbers, except in the columns that are text.
 fn objects(cnf: &str, columns: &[&str], q: &str) -> Result<Vec<Value>, String> {
-    const TEXT: [&str; 7] = ["address", "system", "kind", "registration", "model", "time", "source"];
+    const TEXT: [&str; 10] = ["flight", "operator", "operator_country", "address", "system", "kind", "registration", "model", "time", "source"];
     Ok(sql(cnf, q)?.into_iter().map(|r| Value::Object(columns.iter().zip(r).map(|(c, v)| (c.to_string(), match v {
         v if v.is_empty() => Value::Null,
         v if TEXT.contains(c) => json!(v),
@@ -43,6 +43,7 @@ pub fn answer(path: &str, cnf: &str, home: Home, silent_s: Option<u64>) -> (u16,
             (Some(m), Some(km)) => flights(cnf, m, km),
             _ => return bad("minutes must be 1 to 1440, km 1 to 100"),
         },
+        "v1/flarm" => match number("minutes", 60, 1440) { Some(m) => flarm(cnf, m), None => return bad("minutes must be 1 to 1440") },
         "v1/coverage" => coverage(cnf),
         "v1/packets" => match number("limit", 50, 500) { Some(n) => packets(cnf, n), None => return bad("limit must be 1 to 500") },
         r => match r.strip_prefix("v1/aircraft/").and_then(|x| x.strip_suffix("/track")) {
@@ -82,9 +83,18 @@ fn aircraft(cnf: &str, minutes: u32) -> Result<Value, String> {
 
 /// Aircraft with 1090 MHz, mostly jets, with the point closest to the receiver.
 fn flights(cnf: &str, minutes: u32, km: u32) -> Result<Value, String> {
-    objects(cnf, &["address", "registration", "model", "kind", "first_unix", "last_unix", "min_unix", "min_km", "min_alt_m", "min_dir_deg"], &format!(
-        "SELECT address, name, model, kind, UNIX_TIMESTAMP(first_at), UNIX_TIMESTAMP(last_at), UNIX_TIMESTAMP(min_at), min_km, min_alt_m, min_dir_deg \
-         FROM lora_airplain_flight WHERE last_at > NOW() - INTERVAL {minutes} MINUTE AND min_km <= {km} ORDER BY min_at DESC")).map(Value::from)
+    objects(cnf, &["address", "flight", "operator", "operator_country", "registration", "model", "kind", "first_unix", "last_unix", "min_unix", "min_km", "min_alt_m", "min_dir_deg"], &format!(
+        "SELECT address, flight, o.name, o.country, f.name, model, kind, UNIX_TIMESTAMP(first_at), UNIX_TIMESTAMP(last_at), UNIX_TIMESTAMP(min_at), min_km, min_alt_m, min_dir_deg \
+         FROM lora_airplain_flight f LEFT JOIN lora_airplain_operator o ON o.code = IF(flight REGEXP '^[A-Z]{{3}}[0-9]', LEFT(flight,3), NULL) WHERE last_at > NOW() - INTERVAL {minutes} MINUTE AND min_km <= {km} ORDER BY min_at DESC")).map(Value::from)
+}
+
+/// FLARM flights within 5 km from public data; missing: we received no packet from them.
+fn flarm(cnf: &str, minutes: u32) -> Result<Value, String> {
+    let mut v = objects(cnf, &["address", "registration", "model", "kind", "first_unix", "last_unix", "min_unix", "min_km", "min_alt_m", "min_dir_deg", "missing"], &format!(
+        "SELECT address, name, model, kind, UNIX_TIMESTAMP(first_at), UNIX_TIMESTAMP(last_at), UNIX_TIMESTAMP(min_at), min_km, min_alt_m, min_dir_deg, missing \
+         FROM lora_airplain_flarm WHERE last_at > NOW() - INTERVAL {minutes} MINUTE ORDER BY min_at DESC"))?;
+    for f in &mut v { f["missing"] = json!(f["missing"] == 1); }
+    Ok(v.into())
 }
 
 fn track(cnf: &str, address: &str, minutes: u32) -> Result<Value, String> {
@@ -113,7 +123,7 @@ fn sky(cnf: &str, home: Home) -> Result<Value, String> {
     Ok(net::everything(now).into_iter().filter_map(|(a, f)| {
         let (d, w) = between(home, (f.lat, f.lon));
         let us = heard.get(&a);
-        (d < 100.0).then(|| json!({ "address": format!("{a:06X}"), "source": f.source, "registration": f.name, "model": f.model, "kind": f.kind,
+        (d < 100.0).then(|| json!({ "address": format!("{a:06X}"), "source": f.source, "registration": f.name, "flight": f.flight, "model": f.model, "kind": f.kind,
             "lat": (f.lat * 1e5).round() / 1e5, "lon": (f.lon * 1e5).round() / 1e5, "alt_m": f.alt_m.round(), "speed_kmh": f.kmh.round(), "track_deg": f.track.round(),
             "age_s": (now - f.t).max(0.0).round(), "dist_km": (d * 10.0).round() / 10.0, "bearing_deg": w.round(),
             "heard": us.is_some(), "rssi_dbm": us.and_then(|u| u.1.parse::<i32>().ok()) }))

@@ -81,6 +81,40 @@ CREATE TABLE IF NOT EXISTS lora_airplain_flight (
   KEY (address, last_at), KEY (min_at), KEY (last_at)
 );
 
+ALTER TABLE lora_airplain_flight ADD COLUMN IF NOT EXISTS flight VARCHAR(8) COMMENT 'callsign' AFTER address, MODIFY model VARCHAR(40);
+
+-- Decoder for the addresses and callsigns on 1090 MHz, filled by register.py.
+CREATE TABLE IF NOT EXISTS lora_airplain_register (
+  address      CHAR(6) PRIMARY KEY,
+  registration VARCHAR(20),
+  model        VARCHAR(40),
+  hidden       TINYINT NOT NULL COMMENT '1: the owner asked not to be shown (LADD, PIA)',
+  owner        VARCHAR(230) CHARACTER SET utf8mb4 COMMENT 'from the public register, mostly USA; only here, not in the API'
+) CHARACTER SET ascii;
+ALTER TABLE lora_airplain_register ADD COLUMN IF NOT EXISTS owner VARCHAR(230) CHARACTER SET utf8mb4 COMMENT 'from the public register, mostly USA; only here, not in the API';
+CREATE TABLE IF NOT EXISTS lora_airplain_operator (
+  code    CHAR(3) PRIMARY KEY COMMENT 'first three letters of the callsign',
+  name    VARCHAR(80),
+  country VARCHAR(40)
+);
+
+-- FLARM flights within 5 km, from the public data of OGN, also when we did not hear them.
+CREATE TABLE IF NOT EXISTS lora_airplain_flarm (
+  id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  address     CHAR(6) NOT NULL,
+  name        VARCHAR(20) COMMENT 'registration',
+  model       VARCHAR(20),
+  kind        VARCHAR(20),
+  first_at    DATETIME NOT NULL COMMENT 'local time; up to 150 s before it came within 5 km',
+  last_at     DATETIME NOT NULL COMMENT 'a gap of 30 minutes starts a new flight',
+  min_at      DATETIME NOT NULL COMMENT 'closest to the receiver',
+  min_km      DECIMAL(6,2) NOT NULL COMMENT 'over the ground, between two reports on a straight line',
+  min_alt_m   INT NOT NULL,
+  min_dir_deg SMALLINT NOT NULL,
+  missing     TINYINT NOT NULL DEFAULT 1 COMMENT '1: no packet received by us from first_at to last_at, 1 minute more on both sides',
+  KEY (address, last_at), KEY (min_at), KEY (last_at)
+);
+
 -- Summaries of finished days, kept for good. Single rows are deleted after 360 days (condense.sql).
 CREATE TABLE IF NOT EXISTS lora_airplain_day (
   day          DATE NOT NULL,

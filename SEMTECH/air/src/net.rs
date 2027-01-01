@@ -7,7 +7,13 @@ pub struct Fix { pub t: f64, pub source: &'static str, pub name: String, pub mod
     /// Heard by OGN on 868 MHz, so we could have heard it too
     pub on_868: bool,
     /// ADS-B on 1090 MHz, received by OGN
-    pub on_1090: bool }
+    pub on_1090: bool,
+    /// FLARM, received by OGN
+    pub on_flarm: bool,
+    /// Callsign, sent in the open on 1090 MHz: "DLH5KL"
+    pub flight: String,
+    /// In the device list of OGN, but the owner does not want the registration to be shown
+    pub anonymous: bool }
 
 /// The source of positions from our own receiver: not for comparison
 pub const OURS: &str = "antenna";
@@ -67,6 +73,7 @@ pub fn everything(t: f64) -> Vec<(u32, Fix)> {
             // Name and type can be in an older report
             for o in q.iter().rev() {
                 if f.name.is_empty() { f.name = o.name.clone(); }
+                if f.flight.is_empty() { f.flight = o.flight.clone(); }
                 if f.model.is_empty() { f.model = o.model.clone(); }
                 if f.kind.is_empty() { f.kind = o.kind; }
             }
@@ -92,16 +99,20 @@ fn closest(home: (f64, f64), track: &[Fix]) -> Option<Fix> {
     track.iter().cloned().chain(between).min_by(|a, b| far(a).total_cmp(&far(b)))
 }
 
-/// Aircraft in flight since the time `since` that send on 1090 MHz; some also send on 868 MHz.
+/// Aircraft in flight since the time `since` that send on 1090 MHz (some also send on 868 MHz), or those with FLARM.
 /// Only those in the OGN feed: there we know who does not want to be tracked.
-pub fn passes(home: (f64, f64), since: f64) -> Vec<Pass> {
+pub fn passes(home: (f64, f64), since: f64, flarm: bool) -> Vec<Pass> {
     TRACKS.lock().unwrap().iter().flatten().filter_map(|(a, q)| {
-        if !q.iter().any(|f| f.on_1090) { return None; }
-        let mut track: Vec<Fix> = q.iter().filter(|f| f.source != OURS && f.t > since && f.kmh > 20.0).cloned().collect();
+        if !q.iter().any(|f| if flarm { f.on_flarm } else { f.on_1090 }) { return None; }
+        // Helicopters and paragliders with FLARM can be slow in the air
+        let flies = |f: &Fix| f.kmh > 20.0 || flarm && f.kmh > 3.0 && matches!(f.kind, "paraglider" | "hang glider" | "balloon" | "helicopter");
+        let mut track: Vec<Fix> = q.iter().filter(|f| f.source != OURS && f.t > since && flies(f)).cloned().collect();
         track.sort_by(|a, b| a.t.total_cmp(&b.t));
         let mut near = closest(home, &track)?;
         for o in q.iter().rev() {
             if near.name.is_empty() { near.name = o.name.clone(); }
+            if near.flight.is_empty() { near.flight = o.flight.clone(); }
+            near.anonymous |= o.anonymous;
             if near.model.is_empty() { near.model = o.model.clone(); }
             if near.kind.is_empty() { near.kind = o.kind; }
         }
@@ -120,21 +131,29 @@ pub fn ask_adsb(home: (f64, f64)) {
         let (Some(Ok(id)), Some(lat), Some(lon)) = (a["hex"].as_str().map(|h| u32::from_str_radix(h, 16)), n("lat"), n("lon")) else { continue };
         let s = |k: &str| clean(a[k].as_str().unwrap_or(""));
         add(id, Fix { t: t - n("seen_pos").unwrap_or(0.0), source: "adsb.lol", name: if s("r").is_empty() { s("flight") } else { s("r") }, model: s("t"),
-            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0), kind: "", on_868: false, on_1090: false });
+            lat, lon, alt_m: n("alt_geom").or(n("alt_baro")).unwrap_or(0.0) * 0.3048, kmh: n("gs").unwrap_or(0.0) * 1.852, track: n("track").unwrap_or(0.0), kind: "", on_868: false, on_1090: false, on_flarm: false, flight: String::new(), anonymous: false });
     }
 }
 
-/// The device list of OGN: names, and who does not want to be tracked.
-fn devices() -> Option<(HashMap<u32, (String, String)>, HashSet<u32>)> {
+/// The device list of OGN: names, who does not want to be tracked, and who does not want to be named.
+#[allow(clippy::type_complexity)]
+fn devices() -> Option<(HashMap<u32, (String, String)>, HashSet<u32>, HashSet<u32>)> {
     let text = String::from_utf8_lossy(&curl("https://ddb.glidernet.org/download/")?).into_owned();
-    let (mut names, mut hidden) = (HashMap::new(), HashSet::new());
+    let (mut names, mut hidden, mut anonymous) = (HashMap::new(), HashSet::new(), HashSet::new());
     for l in text.lines() {
         let f: Vec<&str> = l.split(',').map(|x| x.trim_matches('\'')).collect();
         let (Some(Ok(id)), true) = (f.get(1).map(|h| u32::from_str_radix(h, 16)), f.len() >= 7) else { continue };
         if f[5] != "Y" { hidden.insert(id); }
         else if f[6] == "Y" { names.insert(id, (clean(f[3]), clean(f[2]))); }
+        else { anonymous.insert(id); }
     }
-    (names.len() > 1000).then_some((names, hidden))
+    (names.len() > 1000).then_some((names, hidden, anonymous))
+}
+
+/// The callsign behind the category of the aircraft: "A3:DLH5KL".
+fn callsign(l: &str) -> String {
+    l.split_whitespace().filter_map(|w| w.split_once(':')).find(|(c, _)| matches!(c.as_bytes(), [b'A'..=b'D', b'0'..=b'7']))
+        .map(|(_, s)| s.chars().filter(char::is_ascii_alphanumeric).take(8).collect()).unwrap_or_default()
 }
 
 /// "…:/135249h4826.73N\01056.95E^189/086/A=005010 !W23! id213D117A …"
@@ -159,7 +178,9 @@ fn aprs(l: &str) -> Option<(u32, Fix)> {
         kmh: n(30, 33).unwrap_or(0.0) * 1.852, track: n(26, 29).unwrap_or(0.0),
         kind: ["", "glider", "tow plane", "helicopter", "skydiver", "drop plane", "hang glider", "paraglider", "aeroplane", "jet", "", "balloon", "airship", "drone", "", "fixed object"][(flags >> 2 & 15) as usize],
         on_868: l.split_once('>').is_some_and(|x| ["OGFLR", "OGNTRK", "OGADSL"].iter().any(|s| x.1.starts_with(s))),
-        on_1090: l.split_once('>').is_some_and(|x| x.1.starts_with("OGADSB")) }))
+        on_1090: l.split_once('>').is_some_and(|x| x.1.starts_with("OGADSB")),
+        on_flarm: l.split_once('>').is_some_and(|x| x.1.starts_with("OGFLR")),
+        flight: callsign(p), anonymous: false }))
 }
 
 /// Connect to the first OGN server that has room; a full one says so and hangs up.
@@ -187,7 +208,7 @@ pub fn follow_ogn(home: (f64, f64)) {
             loaded = now();
         }
         // Without the list we would not know who does not want to be tracked
-        if let Some((names, hidden)) = &list {
+        if let Some((names, hidden, anonymous)) = &list {
             let run = || -> std::io::Result<()> {
                 let r = connect()?;
                 let mut c = r.get_ref().try_clone()?;
@@ -198,6 +219,7 @@ pub fn follow_ogn(home: (f64, f64)) {
                     if let Some((id, mut f)) = aprs(&l) {
                         if hidden.contains(&id) { continue; }
                         if let Some((n, m)) = names.get(&id) { (f.name, f.model) = (n.clone(), m.clone()); }
+                        if anonymous.contains(&id) { f.anonymous = true; f.flight.clear(); }
                         add(id, f);
                     }
                     if now() - ping > 240.0 { ping = now(); writeln!(c, "# alive")?; }
@@ -217,7 +239,7 @@ mod tests {
     #[test]
     fn closest_point_between_two_reports() {
         // A jet from west to east, 11.12 km north of the receiver; it passes between the reports
-        let f = |t: f64, lon: f64| Fix { t, source: "OGN", name: String::new(), model: String::new(), lat: 47.78, lon, alt_m: 11000.0, kmh: 900.0, track: 90.0, kind: "jet", on_868: false, on_1090: false };
+        let f = |t: f64, lon: f64| Fix { t, source: "OGN", name: String::new(), model: String::new(), lat: 47.78, lon, alt_m: 11000.0, kmh: 900.0, track: 90.0, kind: "jet", on_868: false, on_1090: false, on_flarm: false, flight: String::new(), anonymous: false };
         let near = closest((47.68, 11.58), &[f(0.0, 11.48), f(60.0, 11.68)]).unwrap();
         assert!((near.t - 30.0).abs() < 0.1 && (near.lon - 11.58).abs() < 1e-6);
         // Not across a long gap
@@ -227,7 +249,10 @@ mod tests {
     fn aprs_line() {
         let (id, f) = aprs(r"ICA3D117A>OGFLR,qAS,EDMA:/135249h4826.73N\01056.95E^189/086/A=005010 !W23! id213D117A +079fpm +0.5rot 22.8dB").unwrap();
         assert_eq!((id, f.track, f.alt_m.round()), (0x3D117A, 189.0, 1527.0));
-        assert!(f.on_868 && !f.on_1090);
+        assert!(f.on_868 && f.on_flarm && !f.on_1090);
+        assert_eq!(f.flight, "");
+        let (_, jet) = aprs(r"ICA3C65CB>OGADSB,qAS,AVX1063:/082924h4832.19N/01145.29E^028/375/A=012312 !W60! id253C65CB +3648fpm FL129.38 A3:DLH5KL Sq1000").unwrap();
+        assert!(jet.on_1090 && jet.flight == "DLH5KL");
         assert!((f.lat - 48.44553).abs() < 1e-5 && (f.lon - 10.94922).abs() < 1e-5 && (f.kmh - 159.3).abs() < 0.1);
     }
 }
