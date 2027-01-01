@@ -62,7 +62,7 @@ for the ESP32-S3.
 | [`MEASUREMENT-ESP32-S3/`](MEASUREMENT-ESP32-S3/README.md) | Measurement of the tuning range, with the theory and the recordings |
 | [`DECT/`](DECT/README.md) | A receiver for the DECT band and a DECT-like link at 2403 MHz between two boards |
 | [`BLUETOOTH/`](BLUETOOTH/README.md) | Classic Bluetooth: plays a sound file on a speaker with BareTooth (AGPL-3.0), and a start of our own in Rust that holds a connection |
-| [`SEMTECH/`](SEMTECH/README.md) | Aircraft reception with an SX1262 on a Pico and an SX1302 gateway |
+| [`SEMTECH/`](SEMTECH/README.md) | Aircraft reception with an SX1262 on a Pico and an SX1302 gateway; also a program that [collects all flights over any region](SEMTECH/README.md#flights-over-your-region-from-the-archive-of-adsblol) from the public archive of adsb.lol, without any receiver |
 | `firmware-c6/` | The same program for the ESP32-C6, which has no floating point; `cargo build --release` in there |
 | `firmware-s31/` | The same for the ESP32-S31, band 7 only; it builds, but has not been tried on a board |
 | `firmware-c6/src/bin/client.rs`, `firmware-s31/src/bin/client.rs` | The receiving half of a phone: reads the home network from a SIM card or eSIM chip and names the cell of it to call. Does not transmit; not yet tried with a card |
